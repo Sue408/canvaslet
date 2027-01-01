@@ -28,10 +28,13 @@ pub(crate) fn serve(uri: &tauri::http::Uri) -> tauri::http::Response<Vec<u8>> {
             SAFETY_HTML.as_bytes().to_vec(),
         );
     }
+    crate::logging::warn("engine", "engine.not_found")
+        .field("path", path)
+        .emit();
     http_bytes(
         404,
         "text/plain; charset=utf-8",
-        format!("引擎页面未找到：{path}").into_bytes(),
+        format!("engine page not found: {path}").into_bytes(),
     )
 }
 

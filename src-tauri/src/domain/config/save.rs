@@ -4,8 +4,8 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::Path;
 
-use super::parse;
-use super::path::{backup_path, load_config_file};
+use super::path::{backup_path, read_config_file};
+use super::{io_error, parse};
 
 /// 原子写 + 备份（闸门：写入 = 备份 + 原子写 + 先校验后应用）。
 ///
@@ -13,12 +13,12 @@ use super::path::{backup_path, load_config_file};
 /// 只负责写到磁盘（「已写入」）；「已应用」由调用方另行触发。当前文件本身无效时不覆盖
 /// 已有的备份——备份里永远保留「上一份**有效**配置」。
 pub(crate) fn save_atomic(config_path: &Path, text: &str) -> Result<(), String> {
-    parse(text).map_err(|err| format!("配置校验失败，未写入：{err}"))?;
+    parse(text).map_err(|err| format!("config validation failed, not written: {err}"))?;
 
     let backup = backup_path(config_path);
-    if config_path.is_file() && load_config_file(config_path).is_ok() {
+    if config_path.is_file() && read_config_file(config_path).is_ok() {
         fs::copy(config_path, &backup)
-            .map_err(|err| format!("备份失败（{}）：{err}", backup.display()))?;
+            .map_err(|err| format!("backup failed ({}): {}", backup.display(), io_error(&err)))?;
     }
 
     let tmp = config_path.with_extension("toml.tmp");
@@ -29,17 +29,19 @@ pub(crate) fn save_atomic(config_path: &Path, text: &str) -> Result<(), String> 
     };
     if let Err(err) = write_tmp() {
         let _ = fs::remove_file(&tmp);
-        return Err(format!("临时文件写入失败（{}）：{err}", tmp.display()));
+        return Err(format!(
+            "temp file write failed ({}): {}",
+            tmp.display(),
+            io_error(&err)
+        ));
     }
     if let Err(err) = fs::rename(&tmp, config_path) {
         let _ = fs::remove_file(&tmp);
-        return Err(format!("原子替换失败（{}）：{err}", config_path.display()));
+        return Err(format!(
+            "atomic replace failed ({}): {err}",
+            config_path.display()
+        ));
     }
-    crate::logging::log(format!(
-        "[config] 已写入 {}（备份：{}）",
-        config_path.display(),
-        backup.display()
-    ));
     Ok(())
 }
 
@@ -93,7 +95,10 @@ mod tests {
         fs::write(&path, GOOD).expect("写入初始配置");
 
         let err = save_atomic(&path, BROKEN).expect_err("非法配置应被拒绝");
-        assert!(err.contains("校验失败"), "错误应说明校验失败：{err}");
+        assert!(
+            err.contains("validation failed"),
+            "错误应说明校验失败：{err}"
+        );
         assert_eq!(fs::read_to_string(&path).unwrap(), GOOD, "主文件不应被改动");
         assert!(!backup_path(&path).exists(), "不应产生备份");
         assert!(!path.with_extension("toml.tmp").exists());

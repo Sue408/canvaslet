@@ -20,7 +20,7 @@ pub(crate) fn resolve_set(raw_set: &str, service_root: &Path) -> Result<url::Url
     if raw_set.starts_with("http://") || raw_set.starts_with("https://") {
         return raw_set
             .parse::<url::Url>()
-            .map_err(|err| format!("开发服务器 URL 无效（{raw_set}）：{err}"));
+            .map_err(|err| format!("invalid dev server URL ({raw_set}): {err}"));
     }
 
     let raw_path = Path::new(raw_set);
@@ -30,15 +30,17 @@ pub(crate) fn resolve_set(raw_set: &str, service_root: &Path) -> Result<url::Url
             .components()
             .any(|c| !matches!(c, std::path::Component::Normal(_)))
     {
-        return Err(format!("组件集入口须为服务根内的相对路径（{raw_set}）"));
+        return Err(format!(
+            "set entry must be a relative path inside the service root ({raw_set})"
+        ));
     }
 
     let entry = service_root.join(raw_path);
     let Ok(real) = entry.canonicalize() else {
-        return Err(format!("组件集入口不存在（{raw_set}）"));
+        return Err(format!("set entry not found ({raw_set})"));
     };
     if !real.is_file() {
-        return Err(format!("组件集入口不是文件（{raw_set}）"));
+        return Err(format!("set entry is not a file ({raw_set})"));
     }
 
     let root_real = service_root
@@ -50,7 +52,7 @@ pub(crate) fn resolve_set(raw_set: &str, service_root: &Path) -> Result<url::Url
             // ② 例外路径：规范路径视点不一致——用重解析点检查兜底，干净就按逻辑相对路径放行
             if has_reparse_point(service_root, raw_path) {
                 return Err(format!(
-                    "组件集入口在服务根之外（{raw_set}；实际路径 {}，服务根 {}）",
+                    "set entry escapes the service root ({raw_set}; real={}, root={})",
                     real.display(),
                     root_real.display()
                 ));
@@ -58,7 +60,7 @@ pub(crate) fn resolve_set(raw_set: &str, service_root: &Path) -> Result<url::Url
             raw_path.to_path_buf()
         }
     };
-    asset_url(&rel).map_err(|err| format!("组件集 URL 组装失败（{raw_set}）：{err}"))
+    asset_url(&rel).map_err(|err| format!("failed to build set URL ({raw_set}): {err}"))
 }
 
 /// 入口路径（相对服务根逐级）上是否有符号链接 / 目录联接（重解析点）。
@@ -109,7 +111,7 @@ mod tests {
         )
         .expect("写入口");
 
-        let root = crate::domain::config::resolve_service_root(&smoke, Some("../.."));
+        let root = crate::domain::config::resolve_service_root(&smoke, Some("../..")).0;
         let url = resolve_set("sets/hello/index.html", &root).expect("应解析成功");
         assert_eq!(url.host_str(), Some("canvaslet-asset.localhost"));
         assert_eq!(url.path(), "/sets/hello/index.html");

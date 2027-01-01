@@ -14,8 +14,7 @@ pub(crate) use edit::{
 };
 #[allow(unused_imports)]
 pub(crate) use path::{
-    backup_path, config_candidates, find_config, find_config_with, load_with_backup,
-    normalize_path, resolve_service_root,
+    LoadOutcome, discover_config_with, load_with_fallback, normalize_path, resolve_service_root,
 };
 #[allow(unused_imports)]
 pub(crate) use resolve::resolve_set;
@@ -23,18 +22,54 @@ pub(crate) use resolve::resolve_set;
 pub(crate) use save::save_atomic;
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 const CONFIG_FILE_NAME: &str = "canvaslet.toml";
 /// 上一份有效配置的备份后缀（与主文件同目录）：canvaslet.toml.bak
 const BACKUP_SUFFIX: &str = ".bak";
 const SCHEMA_VERSION: u32 = 1;
+/// `[log].file` 缺省值（相对配置文件所在目录）。
+pub(crate) const DEFAULT_LOG_FILE: &str = "logs/canvaslet.log";
 
 #[derive(Debug, serde::Deserialize)]
 pub(crate) struct EngineConfig {
     pub(crate) schema_version: u32,
     pub(crate) canvas: Option<CanvasConfig>,
+    /// 日志段（可选增量；缺省 level=info、file=logs/canvaslet.log）
+    pub(crate) log: Option<LogConfig>,
     /// 启动别名表（动作 launch 的白名单）：别名 → 目标（应用 / 文件夹 / URL）
     pub(crate) launcher: Option<BTreeMap<String, String>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum LogLevel {
+    Error,
+    Warn,
+    #[default]
+    Info,
+    Debug,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub(crate) struct LogConfig {
+    #[serde(default)]
+    pub(crate) level: LogLevel,
+    #[serde(default = "default_log_file")]
+    pub(crate) file: String,
+}
+
+impl Default for LogConfig {
+    fn default() -> Self {
+        Self {
+            level: LogLevel::Info,
+            file: default_log_file(),
+        }
+    }
+}
+
+fn default_log_file() -> String {
+    DEFAULT_LOG_FILE.to_string()
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -61,16 +96,46 @@ fn default_true() -> bool {
     true
 }
 
-/// 解析 + 版本校验（「先校验后应用」的校验；条目级解析失败在加载时按跳过处理）。
-fn parse(text: &str) -> Result<EngineConfig, String> {
+/// 稳定英文的 IO 错误描述（避免系统本地化文案进入错误原因 / 日志）。
+pub(crate) fn io_error(err: &std::io::Error) -> String {
+    match err.raw_os_error() {
+        Some(code) => format!("io error (kind={:?}, os={code})", err.kind()),
+        None => format!("io error (kind={:?})", err.kind()),
+    }
+}
+
+/// 解析 + 版本校验（「先校验后应用」的校验）。
+pub(crate) fn parse(text: &str) -> Result<EngineConfig, String> {
     let config: EngineConfig = toml::from_str(text).map_err(|err| err.to_string())?;
     if config.schema_version != SCHEMA_VERSION {
         return Err(format!(
-            "不支持的 schema_version：{}（当前仅支持 {SCHEMA_VERSION}）",
+            "unsupported schema_version: {} (supported: {SCHEMA_VERSION})",
             config.schema_version
         ));
     }
+    if let Some(log) = &config.log {
+        validate_log_file(&log.file)?;
+    }
     Ok(config)
+}
+
+/// `[log].file` 必须是配置目录内的相对路径（不允许绝对路径 / 盘符 / `..`）。
+fn validate_log_file(raw: &str) -> Result<(), String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("log.file must not be empty".to_string());
+    }
+    let path = Path::new(trimmed);
+    if path.is_absolute()
+        || path
+            .components()
+            .any(|component| !matches!(component, std::path::Component::Normal(_)))
+    {
+        return Err(format!(
+            "log.file must be a relative path inside the config directory: {raw}"
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -139,5 +204,54 @@ click_through = true
         let config = parse("schema_version = 1\n\n[canvas]\nroot = \"../..\"\n")
             .expect("应能解析 root 字段");
         assert_eq!(config.canvas.unwrap().root.as_deref(), Some("../.."));
+    }
+
+    #[test]
+    fn log_section_defaults_and_valid_levels() {
+        let config = parse("schema_version = 1\n").expect("无 [log] 也应合法");
+        assert!(config.log.is_none());
+
+        let config = parse("schema_version = 1\n[log]\n").expect("空 [log] 用默认值");
+        let log = config.log.expect("[log] 存在");
+        assert_eq!(log.level, LogLevel::Info);
+        assert_eq!(log.file, DEFAULT_LOG_FILE);
+
+        for (raw, expected) in [
+            ("error", LogLevel::Error),
+            ("warn", LogLevel::Warn),
+            ("info", LogLevel::Info),
+            ("debug", LogLevel::Debug),
+        ] {
+            let text =
+                format!("schema_version = 1\n[log]\nlevel = \"{raw}\"\nfile = \"logs/app.log\"\n");
+            let log = parse(&text).expect("合法级别").log.expect("[log] 存在");
+            assert_eq!(log.level, expected);
+            assert_eq!(log.file, "logs/app.log");
+        }
+    }
+
+    #[test]
+    fn log_section_rejects_bad_level_and_file() {
+        assert!(
+            parse("schema_version = 1\n[log]\nlevel = \"verbose\"\n").is_err(),
+            "未知级别应拒绝"
+        );
+        for file in [
+            "",
+            "   ",
+            "/abs/canvaslet.log",
+            r"C:\logs\app.log",
+            "../app.log",
+        ] {
+            let text = format!(
+                "schema_version = 1\n[log]\nfile = \"{}\"\n",
+                file.replace('\\', "\\\\")
+            );
+            assert!(parse(&text).is_err(), "非法 file 应拒绝：{file}");
+        }
+        assert!(
+            parse("schema_version = 1\n[log]\nfile = \"logs/nested/app.log\"\n").is_ok(),
+            "合法相对路径"
+        );
     }
 }

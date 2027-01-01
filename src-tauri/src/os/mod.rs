@@ -4,4 +4,5 @@
 
 pub(crate) mod display;
 pub(crate) mod input;
+pub(crate) mod time;
 pub(crate) mod win32;

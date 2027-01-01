@@ -90,7 +90,9 @@ pub(crate) fn serve(
                     }
                 })
             {
-                crate::logging::log(format!("[asset] 工位线程创建失败：{err}"));
+                crate::logging::error("asset", "asset.worker_failed")
+                    .field("reason", crate::logging::io_error(&err))
+                    .emit();
             }
         }
         sender
@@ -109,26 +111,45 @@ pub(crate) fn serve_file(root: &Path, uri: &tauri::http::Uri) -> tauri::http::Re
     // 两边都按真实路径比：调用方给的 root 可能是逻辑路径（少一层 canonicalize），
     // 拿逻辑路径去比 `\\?\` 前缀的真实路径会把合法文件误判 404。
     let Ok(root_real) = root.canonicalize() else {
-        return http_bytes(
+        let response = http_bytes(
             404,
             "text/plain; charset=utf-8",
-            format!("服务根不可用：{}", root.display()).into_bytes(),
+            format!("service root unavailable: {}", root.display()).into_bytes(),
         );
+        log_request(rel, &response);
+        return response;
     };
-    match joined.canonicalize() {
+    let response = match joined.canonicalize() {
         Ok(real) if real.starts_with(&root_real) && real.is_file() => match std::fs::read(&real) {
             Ok(bytes) => http_bytes(200, mime_for(&real), bytes),
             Err(err) => http_bytes(
                 500,
                 "text/plain; charset=utf-8",
-                format!("读取失败：{err}").into_bytes(),
+                format!("read failed: {err}").into_bytes(),
             ),
         },
         _ => http_bytes(
             404,
             "text/plain; charset=utf-8",
-            format!("文件未找到：{rel}").into_bytes(),
+            format!("file not found: {rel}").into_bytes(),
         ),
+    };
+    log_request(rel, &response);
+    response
+}
+
+fn log_request(rel: &str, response: &tauri::http::Response<Vec<u8>>) {
+    let status = response.status().as_u16();
+    crate::logging::debug("asset", "asset.serve")
+        .field("path", rel)
+        .field("status", status)
+        .field("bytes", response.body().len())
+        .emit();
+    if status >= 400 {
+        crate::logging::warn("asset", "asset.request_failed")
+            .field("path", rel)
+            .field("status", status)
+            .emit();
     }
 }
 

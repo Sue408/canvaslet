@@ -3,8 +3,11 @@
 use toml_edit::Document;
 
 /// 统计文本里的绑定条目数（`[canvas].screens` 数组；缺失 = 0）——写回前的「运行时对齐」检查。
+#[allow(dead_code)]
 pub(crate) fn screens_len(text: &str) -> Result<usize, String> {
-    let doc: Document = text.parse().map_err(|err| format!("配置解析失败：{err}"))?;
+    let doc: Document = text
+        .parse()
+        .map_err(|err| format!("config parse failed: {err}"))?;
     Ok(doc
         .as_table()
         .get("canvas")
@@ -17,41 +20,52 @@ pub(crate) fn screens_len(text: &str) -> Result<usize, String> {
 
 /// 文本级编辑绑定表（保注释 / 保格式）：把 `[[canvas.screens]]` 第 index 条的 set 值换成 new_set。
 /// 只动这一个值、其余字节原样保留（toml_edit 文档级编辑）——写回路径靠它避免序列化丢注释。
+#[allow(dead_code)]
 pub(crate) fn edit_binding(text: &str, index: usize, new_set: &str) -> Result<String, String> {
-    let mut doc: Document = text.parse().map_err(|err| format!("配置解析失败：{err}"))?;
+    let mut doc: Document = text
+        .parse()
+        .map_err(|err| format!("config parse failed: {err}"))?;
     let screens = screens_mut(&mut doc)?;
     let count = screens.len();
     let entry = screens
         .get_mut(index)
-        .ok_or_else(|| format!("绑定序号 {index} 越界（当前配置共 {count} 条）"))?;
+        .ok_or_else(|| format!("binding index {index} out of range (total {count})"))?;
     entry.insert("set", toml_edit::value(new_set));
     Ok(doc.to_string())
 }
 
 /// 文本级编辑：把第 index 条的 target（屏幕选择器）换成 new_target——「改派给当前屏」用。
 /// 位置不动（书写顺序 = 优先级，改派不改优先级）。
+#[allow(dead_code)]
 pub(crate) fn retarget_binding(
     text: &str,
     index: usize,
     new_target: &str,
 ) -> Result<String, String> {
-    let mut doc: Document = text.parse().map_err(|err| format!("配置解析失败：{err}"))?;
+    let mut doc: Document = text
+        .parse()
+        .map_err(|err| format!("config parse failed: {err}"))?;
     let screens = screens_mut(&mut doc)?;
     let count = screens.len();
     let entry = screens
         .get_mut(index)
-        .ok_or_else(|| format!("绑定序号 {index} 越界（当前配置共 {count} 条）"))?;
+        .ok_or_else(|| format!("binding index {index} out of range (total {count})"))?;
     entry.insert("target", toml_edit::value(new_target));
     Ok(doc.to_string())
 }
 
 /// 文本级编辑：删除第 index 条绑定（「删除记录」用）。绑定没了，组件集本身留在库里。
+#[allow(dead_code)]
 pub(crate) fn remove_binding(text: &str, index: usize) -> Result<String, String> {
-    let mut doc: Document = text.parse().map_err(|err| format!("配置解析失败：{err}"))?;
+    let mut doc: Document = text
+        .parse()
+        .map_err(|err| format!("config parse failed: {err}"))?;
     let screens = screens_mut(&mut doc)?;
     let count = screens.len();
     if index >= count {
-        return Err(format!("绑定序号 {index} 越界（当前配置共 {count} 条）"));
+        return Err(format!(
+            "binding index {index} out of range (total {count})"
+        ));
     }
     screens.remove(index);
     Ok(doc.to_string())
@@ -62,8 +76,11 @@ pub(crate) fn remove_binding(text: &str, index: usize) -> Result<String, String>
 /// 新条目的落点 = 前导 `primary` 条目之后：主屏绑定永远写最前 = 权限最高（主屏组件集
 /// 跟着系统主屏迁移）；同时新条目排在手写 `*` / `secondary` 之前，
 /// 让「控制台里给这块屏点了组件集」这件事当场生效，不用用户再去改书写顺序。
+#[allow(dead_code)]
 pub(crate) fn upsert_binding(text: &str, target: &str, set: &str) -> Result<String, String> {
-    let mut doc: Document = text.parse().map_err(|err| format!("配置解析失败：{err}"))?;
+    let mut doc: Document = text
+        .parse()
+        .map_err(|err| format!("config parse failed: {err}"))?;
 
     // 没有 [canvas] / screens 也要能写（最小配置手写党）
     ensure_screens_table(&mut doc)?;
@@ -115,7 +132,7 @@ fn screens_mut(doc: &mut Document) -> Result<&mut toml_edit::ArrayOfTables, Stri
         .and_then(|canvas| canvas.as_table_mut())
         .and_then(|canvas| canvas.get_mut("screens"))
         .and_then(|screens| screens.as_array_of_tables_mut())
-        .ok_or_else(|| "配置缺少 [canvas] 绑定表，无法写回".to_string())
+        .ok_or_else(|| "missing [canvas].screens table; cannot write back".to_string())
 }
 
 /// 确保 `[canvas].screens` 存在（缺失时补一个空数组表；写回路径的最小可用配置）。
@@ -124,14 +141,14 @@ fn ensure_screens_table(doc: &mut Document) -> Result<(), String> {
     let canvas = match root.get_mut("canvas") {
         Some(item) => item
             .as_table_mut()
-            .ok_or_else(|| "[canvas] 不是一张表，无法写回".to_string())?,
+            .ok_or_else(|| "[canvas] is not a table; cannot write back".to_string())?,
         None => {
             let mut table = toml_edit::Table::new();
             table.set_implicit(false);
             root.insert("canvas", toml_edit::Item::Table(table));
             root.get_mut("canvas")
                 .and_then(|item| item.as_table_mut())
-                .ok_or_else(|| "[canvas] 创建失败".to_string())?
+                .ok_or_else(|| "failed to create [canvas] table".to_string())?
         }
     };
     if !canvas.contains_key("screens") {

@@ -66,6 +66,7 @@ impl MonitorMeta {
     /// 控制台给这块屏写绑定用的规范选择器（控制台不自己拼——单一真源）。
     /// 主屏写 `primary`（组件跟着系统主屏走）；其余优先 `id:`（穿换口 / 换坞漂移），
     /// 实在身份不明才退到编号 / `secondary`。
+    #[allow(dead_code)]
     pub(crate) fn preferred_selector(&self) -> String {
         if self.primary {
             return "primary".to_string();

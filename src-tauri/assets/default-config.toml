@@ -1,0 +1,21 @@
+# Canvaslet configuration (created on first run).
+# Positions: CANVASLET_CONFIG (explicit override) > exe directory > debug cwd / parent.
+# The service root defaults to the directory containing this file.
+
+schema_version = 1
+
+[log]
+# error | warn | info | debug
+level = "info"
+# Relative to the directory containing this file.
+file = "logs/canvaslet.log"
+
+[canvas]
+# true = the whole canvas window is click-through; false = the whole window accepts clicks.
+click_through = true
+# root = "."
+
+# Screen bindings: each screen claims the first matching entry in written order.
+# [[canvas.screens]]
+# target = "primary"            # primary | secondary | id:<identity> | <number> | *
+# set = "sets/demo/index.html"  # relative to the service root, or an http(s) URL
