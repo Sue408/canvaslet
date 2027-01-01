@@ -1,3 +1,10 @@
+#[allow(dead_code)]
+mod asset_server;
+#[allow(dead_code)]
+mod engine_pages;
+#[allow(dead_code)]
+mod logging;
+
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 #[tauri::command]
 fn greet(name: &str) -> String {

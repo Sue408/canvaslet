@@ -1,0 +1,84 @@
+<!-- 产品安全模式页（engine 自带，单文件、零构建依赖，include_str! 进二进制）：
+     组件集加载失败时由画布顶上——极简时钟 + 状态文字，保证画布永不裸黑。
+     失败原因经 query 传入（?reason=…），页面只读不改。 -->
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>canvaslet · 安全模式</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: transparent;
+      }
+      main {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        color: #f3e6cf;
+        font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif;
+        user-select: none;
+      }
+      #clock {
+        font-family: "Cambria", "Georgia", serif;
+        font-size: 84px;
+        font-weight: 500;
+        letter-spacing: 0.06em;
+        text-shadow: 0 2px 28px rgba(0, 0, 0, 0.6);
+      }
+      #date {
+        font-size: 15px;
+        letter-spacing: 0.3em;
+        opacity: 0.78;
+        text-shadow: 0 1px 14px rgba(0, 0, 0, 0.7);
+      }
+      #status {
+        margin-top: 26px;
+        font-size: 13px;
+        letter-spacing: 0.12em;
+        color: #ffd9a0;
+        opacity: 0.9;
+        text-shadow: 0 1px 14px rgba(0, 0, 0, 0.7);
+      }
+      #reason {
+        max-width: 60ch;
+        font-size: 12px;
+        text-align: center;
+        word-break: break-all;
+        opacity: 0.68;
+        text-shadow: 0 1px 14px rgba(0, 0, 0, 0.7);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div id="clock">--:--:--</div>
+      <div id="date"></div>
+      <div id="status">安全模式 · 组件集不可用</div>
+      <div id="reason"></div>
+    </main>
+    <script>
+      const reason = new URLSearchParams(location.search).get("reason") || "";
+      document.getElementById("reason").textContent = reason;
+
+      const WEEK = ["日", "一", "二", "三", "四", "五", "六"];
+      const pad = (n) => String(n).padStart(2, "0");
+      const tick = () => {
+        const now = new Date();
+        document.getElementById("clock").textContent =
+          `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+        document.getElementById("date").textContent =
+          `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} 周${WEEK[now.getDay()]}`;
+      };
+      tick();
+      setInterval(tick, 1000);
+    </script>
+  </body>
+</html>
