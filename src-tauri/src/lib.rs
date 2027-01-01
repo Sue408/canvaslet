@@ -1,6 +1,8 @@
 #[allow(dead_code)]
 mod asset_server;
 #[allow(dead_code)]
+mod domain;
+#[allow(dead_code)]
 mod engine_pages;
 #[allow(dead_code)]
 mod logging;
