@@ -1,0 +1,14 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "canvas",
+  "description": "Canvas windows: minimal contract permissions only.",
+  "windows": ["canvas-*"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-canvaslet-handshake",
+    "allow-canvaslet-subscribe",
+    "allow-canvaslet-unsubscribe",
+    "allow-canvaslet-get"
+  ]
+}

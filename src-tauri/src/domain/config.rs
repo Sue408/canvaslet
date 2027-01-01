@@ -12,13 +12,10 @@ mod save;
 pub(crate) use edit::{
     edit_binding, remove_binding, retarget_binding, screens_len, upsert_binding,
 };
-#[allow(unused_imports)]
 pub(crate) use path::{
     LoadOutcome, discover_config_with, load_with_fallback, normalize_path, resolve_service_root,
 };
-#[allow(unused_imports)]
 pub(crate) use resolve::resolve_set;
-#[allow(unused_imports)]
 pub(crate) use save::save_atomic;
 
 use std::collections::BTreeMap;
