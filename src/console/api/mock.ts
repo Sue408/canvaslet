@@ -27,8 +27,8 @@ import {
   type MockSet,
 } from "./mock-helpers";
 
-export const MOCK_RESOURCE_INTERVAL_MS = 1000 / 30;
-export const MOCK_RESOURCE_LIMIT = 1800;
+export const MOCK_RESOURCE_INTERVAL_MS = 1000 / 8;
+export const MOCK_RESOURCE_LIMIT = 480;
 
 export function createMockApi(): ConsoleApi {
   const params = new URLSearchParams(window.location.search);

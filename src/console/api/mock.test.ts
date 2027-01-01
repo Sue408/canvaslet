@@ -28,11 +28,11 @@ afterEach(() => {
 });
 
 describe("mock resources", () => {
-  it("samples at 30Hz and keeps an 1800 point ring", async () => {
+  it("samples at 8Hz and keeps a 480 point ring", async () => {
     const intervals = installMockWindow();
     const api = createMockApi();
-    expect(MOCK_RESOURCE_LIMIT).toBe(1800);
-    expect(MOCK_RESOURCE_INTERVAL_MS).toBeCloseTo(33.333, 3);
+    expect(MOCK_RESOURCE_LIMIT).toBe(480);
+    expect(MOCK_RESOURCE_INTERVAL_MS).toBe(125);
     expect(intervals.map((item) => item.ms)).toContain(MOCK_RESOURCE_INTERVAL_MS);
 
     const initial = await api.snapshot();

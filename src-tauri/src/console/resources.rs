@@ -1,4 +1,4 @@
-//! 资源采样：控制台窗口存在时 30Hz（33.3ms）进程树 CPU / 内存 / GPU，60s（1800 点）环。
+//! 资源采样：控制台窗口存在时 8Hz（125ms）进程树 CPU / 内存 / GPU，60s（480 点）环。
 //! 控制台窗口关闭时停止采样并清空环（托盘常驻期间不占采样开销）。
 
 use std::collections::VecDeque;
@@ -13,13 +13,13 @@ use crate::logging;
 use crate::os::resource::{self, GpuMeter};
 use crate::runtime::Runtime;
 
-const RING_LIMIT: usize = 1800;
-const TICK: Duration = Duration::from_nanos(1_000_000_000 / 30);
+const RING_LIMIT: usize = 480;
+const TICK: Duration = Duration::from_nanos(1_000_000_000 / 8);
 const IDLE_POLL: Duration = Duration::from_millis(100);
 const SHUTDOWN_POLL: Duration = Duration::from_millis(10);
 const CPU_WINDOW: Duration = Duration::from_secs(1);
 const CPU_WARMUP: Duration = Duration::from_millis(500);
-const GPU_EMA_ALPHA: f64 = 0.08;
+const GPU_EMA_ALPHA: f64 = 0.25;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -225,15 +225,15 @@ mod tests {
     }
 
     #[test]
-    fn store_keeps_latest_1800_in_order() {
+    fn store_keeps_latest_480_in_order() {
         let store = ResourceStore::new();
-        for at in 0..1830 {
+        for at in 0..510 {
             store.push(sample(at));
         }
         let snapshot = store.snapshot();
-        assert_eq!(snapshot.len(), 1800);
+        assert_eq!(snapshot.len(), 480);
         assert_eq!(snapshot[0].at, 30);
-        assert_eq!(snapshot[1799].at, 1829);
+        assert_eq!(snapshot[479].at, 509);
     }
 
     #[test]
@@ -248,11 +248,9 @@ mod tests {
     }
 
     #[test]
-    fn ring_covers_sixty_seconds_at_thirty_hertz() {
-        assert_eq!(RING_LIMIT, 1800);
-        let span = TICK * RING_LIMIT as u32;
-        assert!(span >= Duration::from_secs(59));
-        assert!(span <= Duration::from_secs(61));
+    fn ring_covers_sixty_seconds_at_eight_hertz() {
+        assert_eq!(RING_LIMIT, 480);
+        assert_eq!(TICK * RING_LIMIT as u32, Duration::from_secs(60));
     }
 
     #[test]
@@ -261,9 +259,13 @@ mod tests {
         let mut history = VecDeque::new();
         let mut values = Vec::new();
         let mut first_index = None;
-        for index in 0..90u64 {
+        let mut cpu_100ns = 0u64;
+        let increments = [4u64, 4, 4, 3];
+        for index in 0..32u64 {
+            if index > 0 {
+                cpu_100ns += increments[((index - 1) % 4) as usize] * 156_250;
+            }
             let now = start + TICK * index as u32;
-            let cpu_100ns = (index / 2) * 312_500;
             let value = cpu_average(&mut history, now, cpu_100ns);
             if let Some(value) = value {
                 if first_index.is_none() {
@@ -272,15 +274,15 @@ mod tests {
                 values.push(value);
             }
         }
-        assert!(first_index.expect("warmup should finish") >= 14);
+        assert!(first_index.expect("warmup should finish") >= 4);
         assert!(!values.is_empty());
         let expected = 0.46875;
         for value in &values {
-            assert!((value - expected).abs() < 0.05, "unexpected cpu {value}");
+            assert!((value - expected).abs() < 0.02, "unexpected cpu {value}");
         }
         let min = values.iter().copied().fold(f64::INFINITY, f64::min);
         let max = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-        assert!(max - min < 0.05, "smoothed cpu still jumps: {min}..{max}");
+        assert!(max - min < 0.02, "smoothed cpu still jumps: {min}..{max}");
     }
 
     #[test]
@@ -289,7 +291,7 @@ mod tests {
         assert_eq!(smooth_gpu(&mut ema, None), None);
         assert_eq!(smooth_gpu(&mut ema, Some(4.0)), Some(4.0));
         let next = smooth_gpu(&mut ema, Some(0.0)).expect("smoothed");
-        assert!(next > 3.6 && next < 3.8, "unexpected ema {next}");
+        assert!(next > 2.9 && next < 3.1, "unexpected ema {next}");
         assert_eq!(smooth_gpu(&mut ema, None), None);
         assert_eq!(smooth_gpu(&mut ema, Some(2.0)), Some(2.0));
     }

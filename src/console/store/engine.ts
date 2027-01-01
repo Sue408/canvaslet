@@ -12,7 +12,7 @@ import type {
 } from "../api/contract";
 import { keepLogsAfterSeq, mergeLogs } from "../lib/logs";
 
-const RESOURCE_LIMIT = 1800;
+const RESOURCE_LIMIT = 480;
 const LOG_LIMIT = 500;
 
 export const snapshot = shallowRef<ConsoleSnapshot | null>(null);
