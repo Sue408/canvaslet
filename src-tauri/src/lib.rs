@@ -6,6 +6,8 @@ mod domain;
 mod engine_pages;
 #[allow(dead_code)]
 mod logging;
+#[allow(dead_code)]
+mod os;
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 #[tauri::command]
