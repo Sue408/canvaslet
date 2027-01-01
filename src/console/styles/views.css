@@ -1,7 +1,7 @@
 .metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  gap: 16px;
   margin-bottom: 26px;
 }
 
@@ -10,28 +10,28 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 16px;
+  padding: 16px 18px;
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 12px;
 }
 
 .metric-label {
-  font-size: 12px;
-  color: var(--text-3);
+  font-size: var(--text-sm);
+  color: var(--text-2);
 }
 
 .metric-value {
-  font-family: var(--font-mono);
-  font-size: 18px;
-  font-weight: 500;
-  line-height: 1;
+  font-family: var(--font-ui);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  line-height: 1.1;
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 
 .metric-unit {
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 400;
   color: var(--text-3);
 }
@@ -39,17 +39,17 @@
 .card {
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 12px;
 }
 
 .screen-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 16px;
 }
 
 .screen-card {
-  padding: 20px;
+  padding: 22px;
 }
 
 .screen-top {
@@ -87,7 +87,7 @@
 }
 
 .screen-name {
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 600;
   color: var(--text);
   white-space: nowrap;
@@ -96,8 +96,8 @@
 }
 
 .screen-meta {
-  margin-top: 5px;
-  font-size: 12px;
+  margin-top: 6px;
+  font-size: var(--text-sm);
   line-height: 1.4;
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
@@ -112,7 +112,7 @@
   gap: 6px;
   flex: none;
   padding-top: 2px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text-2);
 }
 
@@ -161,22 +161,21 @@
 .set-path {
   flex: 1;
   min-width: 0;
-  font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--text-ui);
   color: var(--text-2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
 }
 
 .set-panel.is-empty .set-path {
-  font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: var(--text-ui);
   color: var(--text-3);
 }
 
 .set-tag {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-3);
   white-space: nowrap;
 }
@@ -190,17 +189,17 @@
 .offline-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .offline-row {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 14px 18px;
+  padding: 16px 20px;
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 12px;
 }
 
 .offline-glyph {
@@ -227,7 +226,7 @@
 }
 
 .offline-name {
-  font-size: 13px;
+  font-size: var(--text-ui);
   font-weight: 500;
   color: var(--text-2);
   white-space: nowrap;
@@ -236,13 +235,13 @@
 }
 
 .offline-path {
-  margin-top: 4px;
-  font-family: var(--font-mono);
-  font-size: 11px;
+  margin-top: 5px;
+  font-size: var(--text-sm);
   color: var(--text-3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
 }
 
 .offline-actions {
@@ -258,11 +257,11 @@
 .chart-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 16px;
 }
 
 .chart-card {
-  padding: 18px 20px 20px;
+  padding: 20px 22px 22px;
 }
 
 .chart-card.wide {
@@ -278,14 +277,13 @@
 }
 
 .chart-title {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-2);
+  font-size: var(--text-ui);
+  font-weight: 600;
+  color: var(--text);
 }
 
 .chart-range {
-  font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
@@ -293,18 +291,17 @@
 .chart-plot {
   display: flex;
   gap: 8px;
-  height: 120px;
+  height: 132px;
 }
 
 .y-axis {
-  width: 34px;
+  width: 40px;
   flex: none;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   align-items: flex-end;
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--text-xs);
   line-height: 1;
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
@@ -381,21 +378,21 @@
   display: flex;
   justify-content: space-between;
   padding-top: 8px;
-  margin-left: 42px;
-  font-family: var(--font-mono);
-  font-size: 11px;
+  margin-left: 48px;
+  font-size: var(--text-xs);
   line-height: 1.4;
   color: var(--text-3);
+  font-variant-numeric: tabular-nums;
 }
 
 .library-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 16px;
 }
 
 .set-card {
-  padding: 18px;
+  padding: 20px;
 }
 
 .set-card-head {
@@ -428,9 +425,8 @@
 }
 
 .set-name {
-  font-family: var(--font-mono);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--text-md);
+  font-weight: 600;
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
@@ -438,13 +434,13 @@
 }
 
 .set-entry {
-  margin-top: 5px;
-  font-family: var(--font-mono);
-  font-size: 12px;
+  margin-top: 6px;
+  font-size: var(--text-sm);
   color: var(--text-3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
 }
 
 .set-card-foot {
@@ -452,8 +448,9 @@
   align-items: center;
   justify-content: space-between;
   margin-top: 18px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text-3);
+  font-variant-numeric: tabular-nums;
 }
 
 .set-card-foot .actions {
@@ -470,7 +467,7 @@
 }
 
 .log-toolbar .search {
-  height: 34px;
+  height: 36px;
 }
 
 .log-panel {
@@ -485,14 +482,14 @@
 
 .log-row {
   display: grid;
-  grid-template-columns: 90px 46px 128px minmax(0, 1fr);
+  grid-template-columns: 96px 56px 136px minmax(0, 1fr);
   gap: 12px;
   align-items: center;
   padding: 7px 14px;
   border-bottom: 1px solid var(--log-divider);
   font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.6;
+  font-size: var(--text-sm);
+  line-height: 1.7;
   white-space: nowrap;
 }
 
@@ -503,7 +500,7 @@
 .log-empty {
   padding: 28px 14px;
   text-align: center;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text-3);
 }
 
@@ -514,7 +511,7 @@
 
 .log-level {
   font-weight: 600;
-  font-size: 11px;
+  font-size: var(--text-xs);
   letter-spacing: 0.02em;
 }
 
@@ -632,7 +629,7 @@
   }
 
   .log-row {
-    grid-template-columns: 90px 44px minmax(0, 1fr);
+    grid-template-columns: 96px 56px minmax(0, 1fr);
     gap: 8px;
   }
 

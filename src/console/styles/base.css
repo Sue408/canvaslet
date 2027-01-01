@@ -14,9 +14,9 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-ui);
-  font-size: 14px;
-  line-height: 1.4;
-  -webkit-font-smoothing: antialiased;
+  font-size: var(--text-base);
+  line-height: 1.5;
+  font-synthesis: none;
 }
 
 button,
