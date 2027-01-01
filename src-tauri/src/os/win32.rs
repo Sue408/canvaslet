@@ -10,8 +10,8 @@ use windows::Win32::System::Com::{
 use windows::Win32::UI::Shell::{DefSubclassProc, ITaskbarList, SetWindowSubclass, TaskbarList};
 use windows::Win32::UI::WindowsAndMessaging::{
     FindWindowW, GW_HWNDLAST, GW_HWNDPREV, GWL_EXSTYLE, GWL_STYLE, GetTopWindow, GetWindow,
-    GetWindowLongPtrW, HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowLongPtrW,
-    SetWindowPos,
+    GetWindowLongPtrW, HWND_BOTTOM, SW_RESTORE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, ShowWindow, WINDOWPOS,
 };
 use windows::core::PCWSTR;
 
@@ -30,11 +30,13 @@ pub(crate) fn set_ex_style(hwnd: HWND, value: u32) {
 }
 
 /// 读取窗口样式。
+#[allow(dead_code)]
 pub(crate) fn style(hwnd: HWND) -> u32 {
     unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) as u32 }
 }
 
 /// 写入窗口样式。
+#[allow(dead_code)]
 pub(crate) fn set_style(hwnd: HWND, value: u32) {
     unsafe {
         SetWindowLongPtrW(hwnd, GWL_STYLE, value as isize);
@@ -144,11 +146,125 @@ pub(crate) fn remove_taskbar_button(hwnd: HWND) {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SET_WINDOW_POS_FLAGS, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WINDOWPOS,
+    };
+
+    fn wp(x: i32, y: i32, insert_after: HWND, flags: u32) -> WINDOWPOS {
+        WINDOWPOS {
+            hwnd: HWND::default(),
+            hwndInsertAfter: insert_after,
+            x,
+            y,
+            cx: 100,
+            cy: 100,
+            flags: SET_WINDOW_POS_FLAGS(flags),
+        }
+    }
+
+    #[test]
+    fn offscreen_block_only_applies_when_enabled() {
+        let mut value = wp(-32000, -32000, HWND_BOTTOM, 0);
+        let fix =
+            fix_window_pos_changing(LPARAM(&mut value as *mut WINDOWPOS as isize), true, false);
+        assert!(fix.blocked_offscreen);
+        assert_eq!(value.flags.0 & SWP_NOMOVE.0, SWP_NOMOVE.0);
+        assert_eq!(value.flags.0 & SWP_NOSIZE.0, SWP_NOSIZE.0);
+
+        let mut value = wp(-32000, -32000, HWND_BOTTOM, 0);
+        let fix =
+            fix_window_pos_changing(LPARAM(&mut value as *mut WINDOWPOS as isize), false, false);
+        assert!(!fix.blocked_offscreen);
+        assert_eq!(value.flags.0 & SWP_NOMOVE.0, 0);
+    }
+
+    #[test]
+    fn force_bottom_clamps_zorder_unless_nozorder() {
+        let mut value = wp(10, 20, HWND::default(), 0);
+        let fix =
+            fix_window_pos_changing(LPARAM(&mut value as *mut WINDOWPOS as isize), false, true);
+        assert!(fix.forced_bottom);
+        assert_eq!(value.hwndInsertAfter, HWND_BOTTOM);
+
+        let mut value = wp(10, 20, HWND::default(), SWP_NOZORDER.0);
+        let fix =
+            fix_window_pos_changing(LPARAM(&mut value as *mut WINDOWPOS as isize), false, true);
+        assert!(!fix.forced_bottom);
+        assert_eq!(value.hwndInsertAfter, HWND::default());
+
+        let mut value = wp(10, 20, HWND_BOTTOM, 0);
+        let fix =
+            fix_window_pos_changing(LPARAM(&mut value as *mut WINDOWPOS as isize), false, true);
+        assert!(!fix.forced_bottom, "已在栈底不重复处理");
+    }
+}
+
 /// WM_SIZE 的 wParam：SIZE_MINIMIZED
 pub(crate) const SIZE_MINIMIZED_VALUE: u32 = 1;
+
+/// WM_SIZE：窗口尺寸/最小化状态变化
+pub(crate) const WM_SIZE_VALUE: u32 = 0x0005;
+
+/// WM_SYSCOMMAND：系统菜单命令（最小化走这里）
+pub(crate) const WM_SYSCOMMAND_VALUE: u32 = 0x0112;
+
+/// SC_MINIMIZE：系统菜单最小化命令
+pub(crate) const SC_MINIMIZE_VALUE: u32 = 0xF020;
 
 /// WM_DISPLAYCHANGE：分辨率或屏幕拓扑变化（系统广播）
 pub(crate) const WM_DISPLAYCHANGE_VALUE: u32 = 0x007E;
 
 /// WM_STYLECHANGED：窗口样式被改动
 pub(crate) const WM_STYLECHANGED_VALUE: u32 = 0x007D;
+
+/// WM_WINDOWPOSCHANGING：窗口位置 / z 序即将变化
+pub(crate) const WM_WINDOWPOSCHANGING_VALUE: u32 = 0x0046;
+
+/// WS_EX_TOOLWINDOW：工具窗（不进任务栏 / Alt+Tab）
+pub(crate) const WS_EX_TOOLWINDOW_VALUE: u32 = 0x0000_0080;
+
+/// WS_EX_APPWINDOW：强制任务栏按钮
+pub(crate) const WS_EX_APPWINDOW_VALUE: u32 = 0x0004_0000;
+
+/// 当前系统时钟下恢复窗口（取消最小化）。
+pub(crate) fn restore_window(hwnd: HWND) {
+    unsafe {
+        let _ = ShowWindow(hwnd, SW_RESTORE);
+    }
+}
+
+/// `WM_WINDOWPOSCHANGING` 的结构修正结果（供上层记日志）。
+#[derive(Debug, Default)]
+pub(crate) struct WindowPosFix {
+    pub(crate) blocked_offscreen: bool,
+    pub(crate) forced_bottom: bool,
+}
+
+/// 读取并修正 `WM_WINDOWPOSCHANGING` 的载荷：拦截 Win+D 离屏驱逐、把 z 序压回栈底。
+///
+/// 政策开关由上层传入：`block_offscreen` / `force_bottom` 为 true 时才动手。
+pub(crate) fn fix_window_pos_changing(
+    lparam: LPARAM,
+    block_offscreen: bool,
+    force_bottom: bool,
+) -> WindowPosFix {
+    let mut fix = WindowPosFix::default();
+    unsafe {
+        let Some(wp) = (lparam.0 as *mut WINDOWPOS).as_mut() else {
+            return fix;
+        };
+        if block_offscreen && wp.x == -32000 && wp.y == -32000 {
+            wp.flags.0 |= SWP_NOMOVE.0 | SWP_NOSIZE.0;
+            fix.blocked_offscreen = true;
+        }
+        if force_bottom && wp.flags.0 & SWP_NOZORDER.0 == 0 && wp.hwndInsertAfter != HWND_BOTTOM {
+            wp.hwndInsertAfter = HWND_BOTTOM;
+            fix.forced_bottom = true;
+        }
+    }
+    fix
+}

@@ -1,7 +1,7 @@
 /* canvaslet 契约 SDK · v1
  *
  * 由引擎注入到每个画布页面（在页面脚本之前执行）；浏览器开发时由 sdk/mock.js 顶替。
- * 单一真源：引擎编译期内嵌本文件（src-tauri/src/canvas/window.rs 的 include_str!）。
+ * 单一真源：引擎编译期内嵌本文件（src-tauri/src/desktop/window.rs 的 include_str!）。
  *
  * 心智模型：读走话题（推拉两种），写走动作，点到靠区域，搬家听生命周期。
  * 提供：handshake（自动）+ subscribe（推，首帧随返回值）+ unsubscribe + get（拉）+
