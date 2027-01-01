@@ -1,0 +1,122 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildChart,
+  CHART_WINDOW_MS,
+  mapChartPoint,
+  niceRange,
+  type ChartPoint,
+} from "./chart";
+
+describe("niceRange", () => {
+  it("returns the floor when values are below it or empty", () => {
+    expect(niceRange([], 0.3)).toBe(0.3);
+    expect(niceRange([null, undefined, null], 2)).toBe(2);
+    expect(niceRange([0.1, 0.29], 0.3)).toBe(0.3);
+    expect(niceRange([0.3], 0.3)).toBe(0.3);
+  });
+
+  it("follows the 1 / 2 / 2.5 / 5 multiplier sequence", () => {
+    expect(niceRange([0.31], 0.3)).toBe(0.6);
+    expect(niceRange([0.7], 0.3)).toBe(0.75);
+    expect(niceRange([1.4], 0.3)).toBe(1.5);
+    expect(niceRange([256.1], 256)).toBe(512);
+    expect(niceRange([600], 256)).toBe(640);
+    expect(niceRange([1200], 256)).toBe(1280);
+    expect(niceRange([2.1], 2)).toBe(4);
+    expect(niceRange([4.1], 2)).toBe(5);
+    expect(niceRange([11], 2)).toBe(20);
+  });
+
+  it("steps across orders of magnitude", () => {
+    expect(niceRange([0.31], 0.3)).toBeLessThan(1);
+    expect(niceRange([9.1], 2)).toBe(10);
+    expect(niceRange([3.2], 0.3)).toBe(6);
+    expect(niceRange([31], 0.3)).toBe(60);
+  });
+
+  it("ignores non-finite values", () => {
+    expect(niceRange([Number.NaN, Number.POSITIVE_INFINITY, 0.4], 0.3)).toBe(0.6);
+  });
+});
+
+describe("mapChartPoint", () => {
+  const endAt = 1_000_000;
+
+  it("maps time onto the fixed 60 second window with right alignment", () => {
+    expect(mapChartPoint(endAt, 0.15, 0.3, endAt).x).toBe(358);
+    expect(mapChartPoint(endAt - CHART_WINDOW_MS, 0.15, 0.3, endAt).x).toBe(2);
+    expect(mapChartPoint(endAt - CHART_WINDOW_MS / 2, 0.15, 0.3, endAt).x).toBe(180);
+    expect(mapChartPoint(endAt - 55_000, 0.15, 0.3, endAt).x).toBeCloseTo(31.667, 3);
+  });
+
+  it("maps value to the 0..100 vertical range and clamps", () => {
+    expect(mapChartPoint(endAt, 0, 0.3, endAt).y).toBe(100);
+    expect(mapChartPoint(endAt, 0.3, 0.3, endAt).y).toBe(0);
+    expect(mapChartPoint(endAt, 0.15, 0.3, endAt).y).toBe(50);
+    expect(mapChartPoint(endAt, 9, 0.3, endAt).y).toBe(0);
+    expect(mapChartPoint(endAt, -1, 0.3, endAt).y).toBe(100);
+  });
+});
+
+describe("buildChart", () => {
+  const endAt = 1_000_000;
+  const point = (offsetMs: number, value: number | null): ChartPoint => ({
+    at: endAt - offsetMs,
+    value,
+  });
+
+  it("returns empty geometry for no data or all-null data", () => {
+    expect(buildChart([], 2)).toEqual({ lines: [], areas: [], latest: null });
+    expect(buildChart([point(30_000, null), point(20_000, null)], 2)).toEqual({
+      lines: [],
+      areas: [],
+      latest: null,
+    });
+  });
+
+  it("draws only the latest point for a single sample", () => {
+    const geometry = buildChart([point(10_000, 1)], 2);
+    expect(geometry.lines).toEqual([]);
+    expect(geometry.areas).toEqual([]);
+    expect(geometry.latest).toEqual(mapChartPoint(endAt - 10_000, 1, 2, endAt - 10_000));
+  });
+
+  it("builds line and closed area paths for a segment", () => {
+    const geometry = buildChart([point(30_000, 1), point(0, 2)], 2);
+    expect(geometry.lines).toHaveLength(1);
+    expect(geometry.areas).toHaveLength(1);
+    expect(geometry.lines[0]).toBe("M180.0,50.0 L358.0,0.0");
+    expect(geometry.areas[0]).toBe("M180.0,50.0 L358.0,0.0 L358.0,100.0 L180.0,100.0 Z");
+    expect(geometry.latest).toEqual({ x: 358, y: 0 });
+  });
+
+  it("breaks the line at null values without connecting across the gap", () => {
+    const geometry = buildChart(
+      [point(40_000, 1), point(30_000, 1.5), point(20_000, null), point(10_000, 1), point(0, 2)],
+      2,
+    );
+    expect(geometry.lines).toHaveLength(2);
+    expect(geometry.areas).toHaveLength(2);
+    expect(geometry.lines[0].startsWith("M120.7,")).toBe(true);
+    expect(geometry.lines[1].startsWith("M298.7,")).toBe(true);
+    expect(geometry.latest).toEqual({ x: 358, y: 0 });
+  });
+
+  it("does not connect two isolated points separated by null", () => {
+    const geometry = buildChart([point(30_000, 1), point(20_000, null), point(0, 2)], 2);
+    expect(geometry.lines).toEqual([]);
+    expect(geometry.areas).toEqual([]);
+    expect(geometry.latest).toEqual({ x: 358, y: 0 });
+  });
+
+  it("keeps the last valid point as latest when trailing samples are null", () => {
+    const geometry = buildChart([point(20_000, 1), point(10_000, 1.5), point(0, null)], 2);
+    expect(geometry.lines).toHaveLength(1);
+    expect(geometry.latest).toEqual(mapChartPoint(endAt - 10_000, 1.5, 2, endAt));
+  });
+
+  it("drops samples older than the 60 second window", () => {
+    const geometry = buildChart([point(70_000, 2), point(30_000, 1), point(0, 2)], 2);
+    expect(geometry.lines[0]).toBe("M180.0,50.0 L358.0,0.0");
+  });
+});

@@ -1,0 +1,83 @@
+:root {
+  --font-ui: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, monospace;
+  --motion-fast: 140ms ease-out;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0e1013;
+  --surface: #0a0c0f;
+  --card: #171b20;
+  --surface-2: #20262d;
+  --surface-3: #2a323b;
+  --border: #262e37;
+  --border-strong: #3a4652;
+  --text: #eef2f6;
+  --text-2: #adb8c5;
+  --text-3: #8b98a6;
+  --accent: #5b9bff;
+  --accent-text: #5b9bff;
+  --accent-hover: #7fb2ff;
+  --accent-soft: rgba(91, 155, 255, 0.14);
+  --on-accent: #04101f;
+  --success: #34d399;
+  --success-soft: rgba(52, 211, 153, 0.15);
+  --warning: #e3b341;
+  --warning-text: #e3b341;
+  --warning-soft: rgba(227, 179, 65, 0.13);
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.13);
+  --info: #58a6ff;
+  --focus: #8ab4f8;
+  --control-border: #5e6e80;
+  --lamp-line: #5277b0;
+  --lamp-paused: #e3b341;
+  --lamp-ring: rgba(227, 179, 65, 0.55);
+  --chart-1: #5b9bff;
+  --chart-2: #94a3b8;
+  --chart-3: #5b9bff;
+  --log-bg: #0a0c0f;
+  --log-divider: rgba(148, 163, 184, 0.08);
+  --titlebar: #0a0c0f;
+  --drop-bg: rgba(9, 11, 14, 0.92);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f3f5f7;
+  --surface: #fafbfc;
+  --card: #ffffff;
+  --surface-2: #edf1f4;
+  --surface-3: #e0e6ec;
+  --border: #d7dfe6;
+  --border-strong: #aab8c5;
+  --text: #0b1218;
+  --text-2: #33424f;
+  --text-3: #5c6d7c;
+  --accent: #2563eb;
+  --accent-text: #1d4ed8;
+  --accent-hover: #1d4ed8;
+  --accent-soft: rgba(37, 99, 235, 0.1);
+  --on-accent: #ffffff;
+  --success: #047857;
+  --success-soft: rgba(4, 120, 87, 0.12);
+  --warning: #b45309;
+  --warning-text: #92400e;
+  --warning-soft: rgba(180, 83, 9, 0.11);
+  --danger: #b91c1c;
+  --danger-soft: rgba(185, 28, 28, 0.1);
+  --info: #1d4ed8;
+  --focus: #1d4ed8;
+  --control-border: #7c8d9e;
+  --lamp-line: #5b84d6;
+  --lamp-paused: #f5c400;
+  --lamp-ring: #8a6100;
+  --chart-1: #2563eb;
+  --chart-2: #475569;
+  --chart-3: #2563eb;
+  --log-bg: #ffffff;
+  --log-divider: rgba(15, 23, 42, 0.07);
+  --titlebar: #e9eef2;
+  --drop-bg: rgba(243, 245, 247, 0.94);
+}

@@ -84,6 +84,17 @@ for (const file of files) {
       errors.push(`${rel}: domain 层不得依赖 tauri / windows / HWND`);
     }
   }
+
+  if (rel.startsWith("src/") && rel !== "src/console/api/tauri.ts" && /@tauri-apps\/api/.test(text)) {
+    errors.push(`${rel}: 只有 src/console/api/tauri.ts 可以导入 @tauri-apps/api`);
+  }
+
+  if (
+    /^src\/console\/(views|shell|dialogs)\//.test(rel) &&
+    /(?:from\s+|import\s*\(\s*)["'][^"']*api\/(?:tauri|mock)["']/.test(text)
+  ) {
+    errors.push(`${rel}: views / shell / dialogs 不得直接导入 api/tauri 或 api/mock`);
+  }
 }
 
 if (errors.length > 0) {
