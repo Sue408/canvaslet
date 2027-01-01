@@ -208,22 +208,6 @@ fn import_into_file_service_root_fails_cleanly() {
 }
 
 #[test]
-fn recycle_path_strips_verbatim_prefix() {
-    assert_eq!(
-        recycle_path(Path::new(r"\\?\D:\Apps\Canvaslet\sets\alpha")),
-        r"D:\Apps\Canvaslet\sets\alpha"
-    );
-    assert_eq!(
-        recycle_path(Path::new(r"\\?\UNC\server\share\sets\alpha")),
-        r"\\server\share\sets\alpha"
-    );
-    assert_eq!(
-        recycle_path(Path::new(r"D:\Apps\Canvaslet\sets\alpha")),
-        r"D:\Apps\Canvaslet\sets\alpha"
-    );
-}
-
-#[test]
 fn delete_set_moves_to_recycle_bin_and_rejects_missing() {
     let root = scratch_dir("delete");
     let set = make_set(&root, "todelete");

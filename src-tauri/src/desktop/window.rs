@@ -1,9 +1,12 @@
 //! 画布窗口人格：透明 / 无边框 / 置底 / 不进任务栏 / 不抢焦点 / 整窗穿透。
 
+use tauri::webview::PageLoadEvent;
+
 use crate::desktop::{hardening, zorder};
 use crate::domain::binding::MonitorMeta;
 use crate::logging;
 use crate::os::win32;
+use crate::runtime;
 
 /// 契约 SDK：注入在每个画布页面脚本之前（sdk/canvaslet-sdk.js 单一真源，编译期内嵌）。
 const SDK_JS: &str = include_str!("../../../sdk/canvaslet-sdk.js");
@@ -29,7 +32,18 @@ pub(crate) fn create_canvas_window(
             .resizable(false)
             .disable_drag_drop_handler()
             .visible(false);
-    builder = builder.initialization_script(SDK_JS);
+    builder = builder
+        .initialization_script(SDK_JS)
+        .on_page_load(move |window, payload| {
+            let loaded = match payload.event() {
+                PageLoadEvent::Started => false,
+                PageLoadEvent::Finished => true,
+            };
+            if let Some(rt) = runtime::get() {
+                rt.canvas.set_loaded(window.label(), loaded);
+                rt.notify_state_changed();
+            }
+        });
     let window = builder.build()?;
 
     if let Err(err) = window.set_size(tauri::PhysicalSize::new(meta.size.0, meta.size.1)) {

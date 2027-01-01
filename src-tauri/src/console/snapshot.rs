@@ -157,7 +157,7 @@ pub(crate) struct SnapshotInputs {
     pub(crate) monitors: Vec<MonitorMeta>,
     pub(crate) bindings: Vec<Binding>,
     pub(crate) slots: Vec<CanvasSlot>,
-    pub(crate) sessions: HashSet<String>,
+    pub(crate) loaded: HashSet<String>,
     pub(crate) library: Vec<LibraryItem>,
     pub(crate) resources: Vec<ResourceSample>,
 }
@@ -186,7 +186,7 @@ pub(crate) fn assemble(inputs: SnapshotInputs) -> ConsoleSnapshot {
         monitors: meta_list,
         bindings,
         slots,
-        sessions,
+        loaded,
         library: library_items,
         resources,
     } = inputs;
@@ -210,7 +210,7 @@ pub(crate) fn assemble(inputs: SnapshotInputs) -> ConsoleSnapshot {
     let monitors: Vec<MonitorState> = meta_list
         .iter()
         .zip(claims.iter())
-        .map(|(meta, claimed)| monitor_state(meta, *claimed, &bindings, &counts, &slots, &sessions))
+        .map(|(meta, claimed)| monitor_state(meta, *claimed, &bindings, &counts, &slots, &loaded))
         .collect();
 
     let claimed_indexes: HashSet<usize> = claims.iter().flatten().copied().collect();
@@ -290,7 +290,7 @@ fn monitor_state(
     bindings: &[Binding],
     counts: &HashMap<usize, usize>,
     slots: &[CanvasSlot],
-    sessions: &HashSet<String>,
+    loaded: &HashSet<String>,
 ) -> MonitorState {
     let base = MonitorState {
         name: meta.name.clone(),
@@ -321,7 +321,7 @@ fn monitor_state(
                 state: CanvasStatus::EntryFailed,
                 error: Some(reason.clone()),
             },
-            Entry::Ready(_) if sessions.contains(&slot.label) => CanvasState {
+            Entry::Ready(_) if loaded.contains(&slot.label) => CanvasState {
                 label: slot.label.clone(),
                 state: CanvasStatus::Running,
                 error: None,
@@ -348,9 +348,9 @@ pub(crate) fn gather(shared: &ConsoleShared) -> ConsoleSnapshot {
     let boot = rt.boot();
     let monitors = read_topology();
     let slots = rt.canvas.snapshot();
-    let sessions: HashSet<String> = slots
+    let loaded: HashSet<String> = slots
         .iter()
-        .filter(|slot| rt.bridge.session_api(&slot.label).is_some())
+        .filter(|slot| rt.canvas.is_loaded(&slot.label))
         .map(|slot| slot.label.clone())
         .collect();
     let (log_target, log_level) = logging::current_target();
@@ -368,13 +368,13 @@ pub(crate) fn gather(shared: &ConsoleShared) -> ConsoleSnapshot {
         config_path,
         config_unavailable: rt.config_unavailable(),
         config_error: rt.config_error(),
-        service_root: boot.service_root.display().to_string(),
+        service_root: crate::os::fs::display_path(&boot.service_root),
         log_path: log_target.display().to_string(),
         log_level: log_level.to_string(),
         monitors,
         bindings: boot.bindings.clone(),
         slots,
-        sessions,
+        loaded,
         library,
         resources: shared.resources.snapshot(),
     })

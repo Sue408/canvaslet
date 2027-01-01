@@ -65,7 +65,7 @@ fn base_inputs(monitors: Vec<MonitorMeta>, bindings: Vec<Binding>) -> SnapshotIn
         monitors,
         bindings,
         slots: Vec::new(),
-        sessions: HashSet::new(),
+        loaded: HashSet::new(),
         library: Vec::new(),
         resources: Vec::new(),
     }
@@ -182,7 +182,8 @@ fn canvas_state_covers_missing_slot_failed_starting_and_running() {
         slot("canvas-1-DISPLAY2", 1, r"\\.\DISPLAY2"),
         slot("canvas-2-DISPLAY3", 2, r"\\.\DISPLAY3"),
     ];
-    inputs.sessions.insert("canvas-1-DISPLAY2".to_string());
+    inputs.loaded.insert("canvas-1-DISPLAY2".to_string());
+    inputs.loaded.insert("canvas-2-DISPLAY3".to_string());
     let snapshot = assemble(inputs);
     let canvas = |index: usize| snapshot.monitors[index].canvas.clone();
     assert_eq!(
@@ -192,7 +193,7 @@ fn canvas_state_covers_missing_slot_failed_starting_and_running() {
             state: CanvasStatus::Starting,
             error: None
         }),
-        "无会话 = starting"
+        "未加载完成 = starting"
     );
     assert_eq!(
         canvas(1),
@@ -201,7 +202,7 @@ fn canvas_state_covers_missing_slot_failed_starting_and_running() {
             state: CanvasStatus::Running,
             error: None
         }),
-        "有会话 = running"
+        "页面加载完成 = running"
     );
     assert_eq!(
         canvas(2),
@@ -210,7 +211,7 @@ fn canvas_state_covers_missing_slot_failed_starting_and_running() {
             state: CanvasStatus::EntryFailed,
             error: Some("entry not found".to_string())
         }),
-        "入口失败优先于会话状态"
+        "入口失败优先于加载状态"
     );
     assert_eq!(canvas(3), None, "无槽位 = null");
 }

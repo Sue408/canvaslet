@@ -11,17 +11,6 @@ use super::snapshot::ImportFailure;
 use crate::logging;
 use crate::os::fs::is_reparse_point;
 
-fn recycle_path(path: &Path) -> String {
-    let text = path.to_string_lossy();
-    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
-        format!(r"\\{rest}")
-    } else if let Some(rest) = text.strip_prefix(r"\\?\") {
-        rest.to_string()
-    } else {
-        text.into_owned()
-    }
-}
-
 /// 扫描得到的库条目（状态由快照按认领结果计算）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct LibraryItem {
@@ -295,7 +284,7 @@ pub(crate) fn delete_set(service_root: &Path, name: &str) -> Result<(), ConsoleE
         ));
     }
     let path = service_root.join("sets").join(name);
-    crate::os::shell::recycle(&recycle_path(&path))
+    crate::os::shell::recycle(&crate::os::fs::display_path(&path))
         .map_err(|reason| ConsoleError::new("set_delete_failed", Some(reason)))?;
     logging::info("console", "console.set_deleted")
         .field("name", name)
