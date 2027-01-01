@@ -17,6 +17,9 @@ const RING_LIMIT: usize = 1800;
 const TICK: Duration = Duration::from_nanos(1_000_000_000 / 30);
 const IDLE_POLL: Duration = Duration::from_millis(100);
 const SHUTDOWN_POLL: Duration = Duration::from_millis(10);
+const CPU_WINDOW: Duration = Duration::from_secs(1);
+const CPU_WARMUP: Duration = Duration::from_millis(500);
+const GPU_EMA_ALPHA: f64 = 0.08;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -106,10 +109,45 @@ fn sleep_interruptible(rt: &Runtime, duration: Duration) -> bool {
     wait_until(rt, Instant::now() + duration)
 }
 
+fn cpu_average(
+    history: &mut VecDeque<(Instant, u64)>,
+    now: Instant,
+    cpu_100ns: u64,
+) -> Option<f64> {
+    history.push_back((now, cpu_100ns));
+    while history.len() > 1 && now.duration_since(history[1].0) >= CPU_WINDOW {
+        history.pop_front();
+    }
+    let (base_at, base_cpu) = *history.front()?;
+    let span = now.duration_since(base_at);
+    if span < CPU_WARMUP {
+        return None;
+    }
+    resource::cpu_cores(base_cpu, cpu_100ns, span.as_nanos() as u64 / 100)
+}
+
+fn smooth_gpu(previous: &mut Option<f64>, raw: Option<f64>) -> Option<f64> {
+    match raw {
+        Some(value) => {
+            let smoothed = match *previous {
+                Some(prev) => prev + GPU_EMA_ALPHA * (value - prev),
+                None => value,
+            };
+            *previous = Some(smoothed);
+            Some(smoothed)
+        }
+        None => {
+            *previous = None;
+            None
+        }
+    }
+}
+
 fn resource_loop(rt: Arc<Runtime>, store: Arc<ResourceStore>, app: AppHandle) {
     let mut gpu = GpuMeter::new();
     let mut sampler = resource::ProcessTreeSampler::new();
-    let mut previous: Option<(u64, Instant)> = None;
+    let mut cpu_history: VecDeque<(Instant, u64)> = VecDeque::new();
+    let mut gpu_ema: Option<f64> = None;
     let mut next_tick = Instant::now();
     let mut idle_cleared = false;
     loop {
@@ -122,17 +160,19 @@ fn resource_loop(rt: Arc<Runtime>, store: Arc<ResourceStore>, app: AppHandle) {
                 idle_cleared = true;
             }
             sampler.reset();
-            previous = None;
+            cpu_history.clear();
+            gpu_ema = None;
             if !sleep_interruptible(&rt, IDLE_POLL) {
                 return;
             }
             continue;
         }
         idle_cleared = false;
-        if previous.is_none() {
-            previous = sampler
-                .sample()
-                .map(|tree| (tree.cpu_100ns, Instant::now()));
+        if cpu_history.is_empty() {
+            let now = Instant::now();
+            if let Some(tree) = sampler.sample() {
+                cpu_history.push_back((now, tree.cpu_100ns));
+            }
             next_tick = Instant::now() + TICK;
         }
         if !wait_until(&rt, next_tick) {
@@ -149,18 +189,11 @@ fn resource_loop(rt: Arc<Runtime>, store: Arc<ResourceStore>, app: AppHandle) {
         let Some(tree) = sampler.sample() else {
             continue;
         };
-        let now = Instant::now();
-        let Some((previous_cpu, previous_at)) = previous else {
-            previous = Some((tree.cpu_100ns, now));
+        let Some(cpu) = cpu_average(&mut cpu_history, Instant::now(), tree.cpu_100ns) else {
             continue;
         };
-        let wall_100ns = now.duration_since(previous_at).as_nanos() as u64 / 100;
-        let cpu = resource::cpu_cores(previous_cpu, tree.cpu_100ns, wall_100ns);
-        previous = Some((tree.cpu_100ns, now));
-        let Some(cpu) = cpu else {
-            continue;
-        };
-        let gpu_value = gpu.as_mut().and_then(|meter| meter.sample(&tree.pids));
+        let raw_gpu = gpu.as_mut().and_then(|meter| meter.sample(&tree.pids));
+        let gpu_value = smooth_gpu(&mut gpu_ema, raw_gpu);
         let sample = ResourceSample {
             at: epoch_ms(),
             cpu,
@@ -220,5 +253,44 @@ mod tests {
         let span = TICK * RING_LIMIT as u32;
         assert!(span >= Duration::from_secs(59));
         assert!(span <= Duration::from_secs(61));
+    }
+
+    #[test]
+    fn cpu_average_warms_up_and_smooths_quantized_ticks() {
+        let start = Instant::now();
+        let mut history = VecDeque::new();
+        let mut values = Vec::new();
+        let mut first_index = None;
+        for index in 0..90u64 {
+            let now = start + TICK * index as u32;
+            let cpu_100ns = (index / 2) * 312_500;
+            let value = cpu_average(&mut history, now, cpu_100ns);
+            if let Some(value) = value {
+                if first_index.is_none() {
+                    first_index = Some(index);
+                }
+                values.push(value);
+            }
+        }
+        assert!(first_index.expect("warmup should finish") >= 14);
+        assert!(!values.is_empty());
+        let expected = 0.46875;
+        for value in &values {
+            assert!((value - expected).abs() < 0.05, "unexpected cpu {value}");
+        }
+        let min = values.iter().copied().fold(f64::INFINITY, f64::min);
+        let max = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        assert!(max - min < 0.05, "smoothed cpu still jumps: {min}..{max}");
+    }
+
+    #[test]
+    fn gpu_ema_smooths_spikes_and_resets_on_null() {
+        let mut ema = None;
+        assert_eq!(smooth_gpu(&mut ema, None), None);
+        assert_eq!(smooth_gpu(&mut ema, Some(4.0)), Some(4.0));
+        let next = smooth_gpu(&mut ema, Some(0.0)).expect("smoothed");
+        assert!(next > 3.6 && next < 3.8, "unexpected ema {next}");
+        assert_eq!(smooth_gpu(&mut ema, None), None);
+        assert_eq!(smooth_gpu(&mut ema, Some(2.0)), Some(2.0));
     }
 }

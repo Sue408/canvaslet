@@ -70,57 +70,6 @@ function toLinearPath(points: ReadonlyArray<{ x: number; y: number }>): string {
     .join(" ");
 }
 
-function toSmoothPath(points: ReadonlyArray<{ x: number; y: number }>): string {
-  const count = points.length;
-  if (count <= 2) return toLinearPath(points);
-
-  const dx = new Array<number>(count - 1);
-  const slopes = new Array<number>(count - 1);
-  for (let index = 0; index < count - 1; index += 1) {
-    const step = points[index + 1].x - points[index].x;
-    dx[index] = step;
-    slopes[index] =
-      step > 0 ? (points[index + 1].y - points[index].y) / step : 0;
-  }
-
-  const tangents = new Array<number>(count);
-  tangents[0] = slopes[0];
-  tangents[count - 1] = slopes[count - 2];
-  for (let index = 1; index < count - 1; index += 1) {
-    const left = slopes[index - 1];
-    const right = slopes[index];
-    if (left === 0 || right === 0 || left * right <= 0) {
-      tangents[index] = 0;
-      continue;
-    }
-    const h0 = dx[index - 1];
-    const h1 = dx[index];
-    const w1 = 2 * h1 + h0;
-    const w2 = h1 + 2 * h0;
-    tangents[index] = (w1 + w2) / (w1 / left + w2 / right);
-  }
-
-  const parts: string[] = [`M${fmt(points[0].x)},${fmt(points[0].y)}`];
-  for (let index = 0; index < count - 1; index += 1) {
-    const start = points[index];
-    const end = points[index + 1];
-    const step = dx[index];
-    if (step <= 0) {
-      parts.push(`L${fmt(end.x)},${fmt(end.y)}`);
-      continue;
-    }
-    const third = step / 3;
-    const c1x = start.x + third;
-    const c1y = start.y + tangents[index] * third;
-    const c2x = end.x - third;
-    const c2y = end.y - tangents[index + 1] * third;
-    parts.push(
-      `C${fmt(c1x)},${fmt(c1y)} ${fmt(c2x)},${fmt(c2y)} ${fmt(end.x)},${fmt(end.y)}`,
-    );
-  }
-  return parts.join(" ");
-}
-
 function decimateSegment(
   points: ReadonlyArray<{ x: number; y: number }>,
 ): ReadonlyArray<{ x: number; y: number }> {
@@ -173,7 +122,7 @@ export function buildChart(points: readonly ChartPoint[], range: number): ChartP
   const flush = () => {
     if (segment.length >= 2) {
       const render = decimateSegment(segment);
-      const line = toSmoothPath(render);
+      const line = toLinearPath(render);
       const first = render[0];
       const last = render[render.length - 1];
       lines.push(line);
