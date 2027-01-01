@@ -6,11 +6,11 @@ mod registry;
 mod reload;
 mod watch;
 
-pub(crate) use boot::Bootstrap;
+pub(crate) use boot::{Bootstrap, BootstrapState};
 pub(crate) use bus::Bus;
 pub(crate) use registry::CanvasRegistry;
-pub(crate) use reload::{apply_config, reject_unreadable};
-pub(crate) use watch::{start_config_watch, start_entry_watch};
+pub(crate) use reload::{apply_config, apply_config_locked, reject_unreadable};
+pub(crate) use watch::{recheck_entries, start_config_watch, start_entry_watch};
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
@@ -20,7 +20,6 @@ use tauri::AppHandle;
 
 use crate::desktop::hit::HitState;
 use crate::logging;
-use crate::runtime::boot::BootstrapState;
 
 pub(crate) struct Runtime {
     pub(crate) app: AppHandle,
@@ -66,7 +65,6 @@ impl Runtime {
         self.paused.load(Ordering::Relaxed)
     }
 
-    #[allow(dead_code)]
     pub(crate) fn set_paused(&self, paused: bool) -> bool {
         self.paused.swap(paused, Ordering::SeqCst) != paused
     }

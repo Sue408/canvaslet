@@ -4,13 +4,13 @@ use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 
+use super::autostart;
 use super::library::{LibraryItem, scan, set_matches_entry};
 use super::resources::ResourceSample;
 use super::state::ConsoleShared;
 use crate::domain::binding::{Binding, Entry, MonitorMeta, claim};
 use crate::domain::plan::CanvasSlot;
 use crate::logging;
-use crate::os::autostart;
 use crate::os::display::read_topology;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -128,7 +128,6 @@ pub(crate) struct ConsoleSnapshot {
     pub(crate) resources: Vec<ResourceSample>,
 }
 
-#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ImportFailure {
@@ -137,7 +136,6 @@ pub(crate) struct ImportFailure {
     pub(crate) detail: Option<String>,
 }
 
-#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ImportResult {
@@ -356,10 +354,7 @@ pub(crate) fn gather(shared: &ConsoleShared) -> ConsoleSnapshot {
         .map(|slot| slot.label.clone())
         .collect();
     let (log_target, log_level) = logging::current_target();
-    let autostart_enabled = std::env::current_exe()
-        .ok()
-        .and_then(|exe| autostart::is_enabled(&exe).ok())
-        .unwrap_or(false);
+    let autostart_enabled = autostart::is_enabled();
     let library = scan(&boot.service_root);
     let config_path = boot
         .config_path

@@ -102,6 +102,17 @@ impl WatchSet {
     }
 }
 
+/// 删除组件集等场景下主动重算全部绑定入口并导航受影响画布（不等文件事件）。
+pub(crate) fn recheck_entries(rt: &Arc<Runtime>) {
+    let boot = rt.boot();
+    let mapping = compute_mapping(&boot.bindings, &boot.service_root);
+    let roots: HashSet<PathBuf> = mapping.keys().cloned().collect();
+    if roots.is_empty() {
+        return;
+    }
+    process_events(rt, &mapping, &roots);
+}
+
 fn entry_loop(rt: Arc<Runtime>) {
     logging::info("entry", "entry.watch_start").emit();
     let (tx, rx) = mpsc::channel::<WatchEvent>();

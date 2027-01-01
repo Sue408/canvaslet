@@ -36,25 +36,33 @@ pub fn run() {
 
     let fallback_root = boot.service_root.clone();
     let built = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            console::open_console(app.clone());
+        }))
         .on_window_event(|window, event| {
-            if let tauri::WindowEvent::Destroyed = event
-                && window.label().starts_with("canvas-")
-                && let Some(rt) = runtime::get()
-            {
-                let label = window.label();
-                let cleaned = rt.bridge.release(label);
-                if cleaned > 0 {
-                    logging::info("bridge", "topic.release")
-                        .field("canvas", label)
-                        .field("cleaned", cleaned)
-                        .emit();
+            if let tauri::WindowEvent::Destroyed = event {
+                if window.label() == "console" {
+                    logging::info("console", "console.close").emit();
+                    return;
                 }
-                if rt.hit.clear(label) {
-                    logging::info("desktop.hit", "hit.release")
-                        .field("canvas", label)
-                        .emit();
+                if window.label().starts_with("canvas-")
+                    && let Some(rt) = runtime::get()
+                {
+                    let label = window.label();
+                    let cleaned = rt.bridge.release(label);
+                    if cleaned > 0 {
+                        logging::info("bridge", "topic.release")
+                            .field("canvas", label)
+                            .field("cleaned", cleaned)
+                            .emit();
+                    }
+                    if rt.hit.clear(label) {
+                        logging::info("desktop.hit", "hit.release")
+                            .field("canvas", label)
+                            .emit();
+                    }
+                    rt.notify_state_changed();
                 }
-                rt.notify_state_changed();
             }
         })
         .register_asynchronous_uri_scheme_protocol(
@@ -77,18 +85,33 @@ pub fn run() {
             bridge::canvaslet_regions,
             bridge::canvaslet_action,
             bridge::canvaslet_actions,
+            console::commands::console_snapshot,
+            console::commands::console_logs_tail,
+            console::commands::console_set_paused,
+            console::commands::console_set_screen_set,
+            console::commands::console_remove_binding,
+            console::commands::console_retarget_binding,
+            console::commands::console_rescan_sets,
+            console::commands::console_import_set,
+            console::commands::console_delete_set,
+            console::commands::console_open_folder,
+            console::commands::console_clear_logs,
+            console::commands::console_set_autostart,
         ])
         .setup(move |app| {
             let rt = Runtime::new(app.handle().clone(), boot.clone());
             runtime::set(rt.clone());
             app.manage(rt.clone());
             console::init(app.handle().clone(), rt.clone());
+            console::init_tray(app.handle());
             desktop::hotplug::init(app.handle().clone(), canvas::reconcile_canvases);
 
             let zrt = rt.clone();
+            let zpause_rt = rt.clone();
             match desktop::zorder::start_zguard_worker(
                 app.handle().clone(),
                 move || zrt.canvas.labels(),
+                move || zpause_rt.is_paused(),
                 rt.shutdown_flag(),
             ) {
                 Ok(handle) => rt.register_worker(handle),
@@ -101,11 +124,13 @@ pub fn run() {
             let hit_labels_rt = rt.clone();
             let hit_regions_rt = rt.clone();
             let hit_mode_rt = rt.clone();
+            let hit_pause_rt = rt.clone();
             match desktop::hit::start_hit_arbiter_worker(
                 app.handle().clone(),
                 move || hit_labels_rt.canvas.labels(),
                 move |label| hit_regions_rt.hit.regions_of(label),
                 move || hit_mode_rt.boot().click_through,
+                move || hit_pause_rt.is_paused(),
                 rt.shutdown_flag(),
             ) {
                 Ok(handle) => rt.register_worker(handle),
@@ -120,18 +145,27 @@ pub fn run() {
             canvas::reconcile_canvases(app.handle());
             runtime::start_config_watch(rt.clone());
             runtime::start_entry_watch(rt.clone());
+            if console::should_auto_open(&boot) {
+                console::open_console(app.handle().clone());
+            }
             Ok(())
         })
         .build(tauri::generate_context!());
 
     match built {
-        Ok(app) => app.run(|_handle, event| {
-            if let RunEvent::Exit = event {
+        Ok(app) => app.run(|_handle, event| match event {
+            RunEvent::ExitRequested { api, code, .. } => {
+                if code.is_none() && !console::is_quitting() {
+                    api.prevent_exit();
+                }
+            }
+            RunEvent::Exit => {
                 runtime::shutdown_and_join();
                 logging::info("app", "app.exit")
                     .field("pid", std::process::id())
                     .emit();
             }
+            _ => {}
         }),
         Err(err) => {
             logging::error("app", "app.start_failed")

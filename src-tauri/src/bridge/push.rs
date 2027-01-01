@@ -15,6 +15,39 @@ const PUSH_TICK: Duration = Duration::from_millis(500);
 const STREAM_IDLE_POLL: Duration = Duration::from_millis(200);
 const STREAM_SILENT_HEARTBEAT: Duration = Duration::from_secs(1);
 
+/// 推送门控：暂停时跳过采样；恢复后首拍强制采样推送一次，同拍不重复强制。
+#[derive(Debug, Default)]
+struct PushGate {
+    paused: bool,
+    resume_pending: bool,
+}
+
+impl PushGate {
+    fn observe(&mut self, paused: bool) {
+        if paused {
+            self.paused = true;
+            self.resume_pending = false;
+        } else if self.paused {
+            self.paused = false;
+            self.resume_pending = true;
+        }
+    }
+
+    fn skipping(&self) -> bool {
+        self.paused
+    }
+
+    fn force(&self) -> bool {
+        !self.paused && self.resume_pending
+    }
+
+    fn finish_tick(&mut self) {
+        if !self.paused {
+            self.resume_pending = false;
+        }
+    }
+}
+
 /// OnChange 对账口径：`atEpochMs` 是锚点元数据，不参与变化判定。
 pub(super) fn sample_changed(prev: &serde_json::Value, fresh: &serde_json::Value) -> bool {
     match (prev.as_object(), fresh.as_object()) {
@@ -44,12 +77,19 @@ pub(crate) fn start_push_worker(rt: Arc<Runtime>) {
         .name("bridge.push".to_string())
         .spawn(move || {
             let mut last_push: HashMap<&'static str, Instant> = HashMap::new();
+            let mut gate = PushGate::default();
             loop {
                 std::thread::sleep(PUSH_TICK);
                 if worker_rt.is_shutting_down() {
                     logging::info("bridge", "bridge.stop").emit();
                     return;
                 }
+                gate.observe(worker_rt.is_paused());
+                if gate.skipping() {
+                    last_push.clear();
+                    continue;
+                }
+                let force = gate.force();
                 for topic in data::TOPICS {
                     let labels = worker_rt.bridge.subscribers_of(topic.name);
                     if labels.is_empty() {
@@ -57,16 +97,19 @@ pub(crate) fn start_push_worker(rt: Arc<Runtime>) {
                     }
                     let sample = match topic.cadence {
                         Cadence::Interval(every) => {
-                            let last = last_push.entry(topic.name).or_insert_with(Instant::now);
-                            if last.elapsed() < every {
-                                continue;
+                            if !force {
+                                let last = last_push.entry(topic.name).or_insert_with(Instant::now);
+                                if last.elapsed() < every {
+                                    continue;
+                                }
                             }
-                            *last = Instant::now();
+                            last_push.insert(topic.name, Instant::now());
                             (topic.sampler)()
                         }
                         Cadence::OnChange => {
                             let fresh = (topic.sampler)();
-                            if let Some(previous) = worker_rt.bridge.latest_of(topic.name)
+                            if !force
+                                && let Some(previous) = worker_rt.bridge.latest_of(topic.name)
                                 && !sample_changed(&previous, &fresh)
                             {
                                 continue;
@@ -90,6 +133,7 @@ pub(crate) fn start_push_worker(rt: Arc<Runtime>) {
                         }
                     }
                 }
+                gate.finish_tick();
             }
         });
     match spawned {
@@ -148,6 +192,13 @@ fn stream_loop(rt: Arc<Runtime>, topic: &'static data::Topic, fps: u32) {
                 .emit();
             return;
         }
+        if rt.is_paused() {
+            next = Instant::now();
+            silent = false;
+            last_emit = None;
+            std::thread::sleep(STREAM_IDLE_POLL);
+            continue;
+        }
         let labels = rt.bridge.subscribers_of(topic.name);
         if labels.is_empty() {
             std::thread::sleep(STREAM_IDLE_POLL);
@@ -192,6 +243,25 @@ fn stream_loop(rt: Arc<Runtime>, topic: &'static data::Topic, fps: u32) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn push_gate_skips_when_paused_and_forces_first_tick_after_resume() {
+        let mut gate = PushGate::default();
+        gate.observe(false);
+        assert!(!gate.skipping() && !gate.force());
+        gate.observe(true);
+        assert!(gate.skipping() && !gate.force());
+        gate.observe(true);
+        assert!(gate.skipping() && !gate.force());
+        gate.observe(false);
+        assert!(!gate.skipping() && gate.force(), "恢复首拍强制");
+        assert!(gate.force(), "同拍内重复读取仍为强制，不提前消费");
+        gate.finish_tick();
+        assert!(!gate.force(), "下一拍回到正常节奏");
+        gate.observe(false);
+        assert!(!gate.force());
+        gate.finish_tick();
+    }
 
     #[test]
     fn silent_stream_falls_back_to_heartbeat() {

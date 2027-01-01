@@ -27,6 +27,7 @@ const ZGUARD_TICK: Duration = Duration::from_millis(16);
 pub(crate) fn start_zguard_worker(
     app: tauri::AppHandle,
     labels: impl Fn() -> Vec<String> + Send + 'static,
+    is_paused: impl Fn() -> bool + Send + 'static,
     shutdown: Arc<AtomicBool>,
 ) -> std::io::Result<JoinHandle<()>> {
     std::thread::Builder::new()
@@ -38,6 +39,9 @@ pub(crate) fn start_zguard_worker(
                 if shutdown.load(Ordering::Relaxed) {
                     logging::info("desktop.zorder", "zorder.stop").emit();
                     return;
+                }
+                if is_paused() {
+                    continue;
                 }
                 let labels = labels();
                 if labels.is_empty() {

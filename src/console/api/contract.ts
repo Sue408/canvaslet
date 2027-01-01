@@ -31,6 +31,7 @@ export const ERROR_CODES = [
   "set_name_invalid",
   "set_copy_failed",
   "set_delete_failed",
+  "config_save_failed",
   "open_failed",
   "autostart_failed",
   "unknown",

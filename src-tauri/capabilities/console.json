@@ -1,0 +1,28 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "console",
+  "description": "Console window: console backend commands and minimal window/event permissions.",
+  "windows": ["console"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
+    "core:window:allow-start-dragging",
+    "core:window:allow-is-maximized",
+    "core:window:allow-internal-toggle-maximize",
+    "allow-console-snapshot",
+    "allow-console-logs-tail",
+    "allow-console-set-paused",
+    "allow-console-set-screen-set",
+    "allow-console-remove-binding",
+    "allow-console-retarget-binding",
+    "allow-console-rescan-sets",
+    "allow-console-import-set",
+    "allow-console-delete-set",
+    "allow-console-open-folder",
+    "allow-console-clear-logs",
+    "allow-console-set-autostart"
+  ]
+}

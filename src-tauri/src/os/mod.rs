@@ -7,6 +7,7 @@ pub(crate) mod autostart;
 pub(crate) mod calendar;
 pub(crate) mod dir_watch;
 pub(crate) mod display;
+pub(crate) mod fs;
 pub(crate) mod input;
 pub(crate) mod media;
 pub(crate) mod resource;

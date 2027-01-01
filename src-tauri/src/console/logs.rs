@@ -108,7 +108,6 @@ impl LogStore {
         Some(entry)
     }
 
-    #[allow(dead_code)]
     pub(crate) fn tail(&self, limit: usize) -> Vec<LogEntry> {
         let count = limit.min(CACHE_LIMIT);
         if count == 0 {
@@ -122,7 +121,6 @@ impl LogStore {
         guard.iter().skip(skip).cloned().collect()
     }
 
-    #[allow(dead_code)]
     pub(crate) fn clear(&self) {
         self.entries
             .lock()

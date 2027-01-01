@@ -130,6 +130,7 @@ pub(crate) fn start_hit_arbiter_worker(
     labels: impl Fn() -> Vec<String> + Send + 'static,
     regions_of: impl Fn(&str) -> Vec<[f64; 4]> + Send + 'static,
     click_through: impl Fn() -> bool + Send + 'static,
+    is_paused: impl Fn() -> bool + Send + 'static,
     shutdown: Arc<AtomicBool>,
 ) -> std::io::Result<JoinHandle<()>> {
     std::thread::Builder::new()
@@ -140,6 +141,9 @@ pub(crate) fn start_hit_arbiter_worker(
                 if shutdown.load(Ordering::Relaxed) {
                     logging::info("desktop.hit", "hit.stop").emit();
                     return;
+                }
+                if is_paused() {
+                    continue;
                 }
                 if input::any_mouse_button_down() {
                     continue;

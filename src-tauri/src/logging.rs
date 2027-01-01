@@ -172,7 +172,6 @@ pub(crate) fn snapshot() -> Vec<String> {
 }
 
 /// 清空内存缓冲（不清文件；控制台清屏用）。
-#[allow(dead_code)]
 pub(crate) fn clear() {
     state().ring.clear();
 }

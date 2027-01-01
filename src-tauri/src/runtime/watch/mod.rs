@@ -6,7 +6,7 @@ mod config;
 mod entry;
 
 pub(crate) use config::start_config_watch;
-pub(crate) use entry::start_entry_watch;
+pub(crate) use entry::{recheck_entries, start_entry_watch};
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

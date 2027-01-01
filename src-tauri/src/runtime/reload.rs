@@ -13,6 +13,11 @@ pub(crate) fn apply_config(rt: &Arc<Runtime>, text: &str) -> Result<(), String> 
         .boot_update
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
+    apply_config_locked(rt, text)
+}
+
+/// 调用方已持有 `boot_update` 时的应用路径（控制台写回命令在提交链路里直接调用）。
+pub(crate) fn apply_config_locked(rt: &Arc<Runtime>, text: &str) -> Result<(), String> {
     let old = rt.boot();
     let new = match old.reload_from(text) {
         Ok(new) => new,

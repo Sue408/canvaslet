@@ -9,7 +9,6 @@ use windows::Win32::System::Registry::{
 use windows::core::{HSTRING, PCWSTR};
 
 const PERSONALIZE_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
-#[allow(dead_code)]
 const APPS_USE_LIGHT_THEME: &str = "AppsUseLightTheme";
 
 fn read_dword(path: &str, value_name: &str) -> Option<u32> {
@@ -59,7 +58,6 @@ impl Drop for Key {
 }
 
 /// 系统应用主题是否为浅色（读失败按深色处理）。
-#[allow(dead_code)]
 pub(crate) fn apps_use_light_theme() -> bool {
     read_dword(PERSONALIZE_KEY, APPS_USE_LIGHT_THEME).is_some_and(|value| value != 0)
 }
@@ -69,7 +67,6 @@ fn locale_is_zh(locale: &str) -> bool {
 }
 
 /// 系统默认 UI 语言是否中文（读取失败按英文处理）。
-#[allow(dead_code)]
 pub(crate) fn ui_language_is_zh() -> bool {
     let mut buffer = [0u16; 85];
     let length = unsafe { GetUserDefaultLocaleName(&mut buffer) };

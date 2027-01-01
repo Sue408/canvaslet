@@ -117,6 +117,7 @@ export const zh = {
   "error.set_name_invalid": "组件集文件夹名称无效",
   "error.set_copy_failed": "复制组件集失败",
   "error.set_delete_failed": "删除组件集失败",
+  "error.config_save_failed": "保存配置失败",
   "error.open_failed": "无法打开目录",
   "error.autostart_failed": "更新开机自启失败",
   "error.unknown": "操作失败",

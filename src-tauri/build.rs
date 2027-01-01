@@ -9,6 +9,18 @@ fn main() {
         "canvaslet_regions",
         "canvaslet_action",
         "canvaslet_actions",
+        "console_snapshot",
+        "console_logs_tail",
+        "console_set_paused",
+        "console_set_screen_set",
+        "console_remove_binding",
+        "console_retarget_binding",
+        "console_rescan_sets",
+        "console_import_set",
+        "console_delete_set",
+        "console_open_folder",
+        "console_clear_logs",
+        "console_set_autostart",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(app_manifest))
         .expect("tauri-build 失败");

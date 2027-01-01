@@ -172,7 +172,6 @@ pub(crate) fn is_enabled(exe: &Path) -> Result<bool, String> {
 }
 
 /// 开启 = 写入覆盖；关闭 = 删除值（不存在视为成功）。
-#[allow(dead_code)]
 pub(crate) fn set_enabled(exe: &Path, enabled: bool) -> Result<(), String> {
     set_enabled_named(exe, VALUE_NAME, enabled)
 }

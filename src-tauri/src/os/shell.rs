@@ -3,6 +3,7 @@
 use std::ffi::c_void;
 
 use windows::Win32::Foundation::HWND;
+use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 use windows::Win32::UI::Shell::{
     FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, SHFILEOPSTRUCTW,
     SHFileOperationW, ShellExecuteW,
@@ -33,8 +34,8 @@ pub(crate) fn launch(target: &str) -> Result<(), String> {
 }
 
 /// 把文件 / 目录移入回收站（不永久删除）；失败返回英文原因。
-#[allow(dead_code)]
 pub(crate) fn recycle(path: &str) -> Result<(), String> {
+    let initialized = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok() };
     let mut wide: Vec<u16> = path.encode_utf16().collect();
     wide.push(0);
     wide.push(0);
@@ -50,10 +51,14 @@ pub(crate) fn recycle(path: &str) -> Result<(), String> {
         lpszProgressTitle: PCWSTR::null(),
     };
     let result = unsafe { SHFileOperationW(&mut operation) };
+    let aborted = operation.fAnyOperationsAborted.as_bool();
+    if initialized {
+        unsafe { CoUninitialize() };
+    }
     if result != 0 {
         return Err(format!("recycle failed (code={result}) for path: {path}"));
     }
-    if operation.fAnyOperationsAborted.as_bool() {
+    if aborted {
         return Err(format!("recycle aborted for path: {path}"));
     }
     Ok(())

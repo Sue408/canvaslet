@@ -13,6 +13,7 @@ const ERROR_KEYS: Record<ConsoleErrorCode, MessageKey> = {
   set_name_invalid: "error.set_name_invalid",
   set_copy_failed: "error.set_copy_failed",
   set_delete_failed: "error.set_delete_failed",
+  config_save_failed: "error.config_save_failed",
   open_failed: "error.open_failed",
   autostart_failed: "error.autostart_failed",
   unknown: "error.unknown",

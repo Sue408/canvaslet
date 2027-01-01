@@ -122,6 +122,7 @@ export const en: Record<MessageKey, string> = {
   "error.set_name_invalid": "The component set folder name is invalid",
   "error.set_copy_failed": "Failed to copy the component set",
   "error.set_delete_failed": "Failed to delete the component set",
+  "error.config_save_failed": "Failed to save the configuration",
   "error.open_failed": "Failed to open the folder",
   "error.autostart_failed": "Failed to update launch at startup",
   "error.unknown": "Operation failed",
