@@ -1,4 +1,4 @@
-//! Z 序守护：100ms 从栈底往上扫，发现 Progman 压过画布就把桌面压回栈底。
+//! Z 序守护：16ms 从栈底往上扫，发现 Progman 压过画布就把桌面压回栈底。
 //!
 //! 只依赖注入的窗口列表查询与退出标志，不认识 Runtime / canvas。
 
@@ -20,6 +20,9 @@ pub(crate) fn reveal_quietly(window: &tauri::WebviewWindow) {
     }
 }
 
+/// Z 序扫描周期：一帧内把压过画布的桌面压回栈底（Win+D 翻面由画布 owner 归属避免，本守护兜底）。
+const ZGUARD_TICK: Duration = Duration::from_millis(16);
+
 /// 启动 zguard worker（线程名 `zguard`，返回句柄由 Runtime 登记回收）。
 pub(crate) fn start_zguard_worker(
     app: tauri::AppHandle,
@@ -31,7 +34,7 @@ pub(crate) fn start_zguard_worker(
         .spawn(move || {
             let mut desktop_pushed = false;
             loop {
-                std::thread::sleep(Duration::from_millis(100));
+                std::thread::sleep(ZGUARD_TICK);
                 if shutdown.load(Ordering::Relaxed) {
                     logging::info("desktop.zorder", "zorder.stop").emit();
                     return;

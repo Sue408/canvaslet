@@ -9,8 +9,8 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::UI::Shell::{DefSubclassProc, ITaskbarList, SetWindowSubclass, TaskbarList};
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, GW_HWNDLAST, GW_HWNDPREV, GWL_EXSTYLE, GWL_STYLE, GetTopWindow, GetWindow,
-    GetWindowLongPtrW, HWND_BOTTOM, SW_RESTORE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    FindWindowW, GW_HWNDLAST, GW_HWNDPREV, GWL_EXSTYLE, GWL_STYLE, GWLP_HWNDPARENT, GetTopWindow,
+    GetWindow, GetWindowLongPtrW, HWND_BOTTOM, SW_RESTORE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
     SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, ShowWindow, WINDOWPOS,
 };
 use windows::core::PCWSTR;
@@ -135,6 +135,16 @@ fn taskbar() -> Option<ITaskbarList> {
         }
     }
     guard.as_ref().map(|holder| holder.0.clone())
+}
+
+/// 把顶层窗口的 owner 设为桌面窗口 Progman：Win+D 提起桌面时随桌面一起保持在其上。
+pub(crate) fn set_desktop_owner(hwnd: HWND) {
+    let Some(progman) = find_window_by_class("Progman") else {
+        return;
+    };
+    unsafe {
+        SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, progman.0 as isize);
+    }
 }
 
 /// 摘掉任务栏按钮（复用常驻 ITaskbarList）。

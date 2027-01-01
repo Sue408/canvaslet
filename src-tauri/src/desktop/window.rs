@@ -3,6 +3,7 @@
 use crate::desktop::{hardening, zorder};
 use crate::domain::binding::MonitorMeta;
 use crate::logging;
+use crate::os::win32;
 
 /// 契约 SDK：注入在每个画布页面脚本之前（sdk/canvaslet-sdk.js 单一真源，编译期内嵌）。
 const SDK_JS: &str = include_str!("../../../sdk/canvaslet-sdk.js");
@@ -56,6 +57,7 @@ pub(crate) fn create_canvas_window(
                 .field("label", label)
                 .emit();
         }
+        win32::set_desktop_owner(win32::HWND(raw.0));
     } else {
         logging::error("desktop.window", "window.hwnd_unavailable")
             .field("label", label)
