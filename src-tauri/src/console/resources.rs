@@ -1,4 +1,5 @@
-//! 资源采样：1Hz 进程树 CPU / 内存 / GPU，60 点环 + `console:resources` 事件。
+//! 资源采样：4Hz（250ms）进程树 CPU / 内存 / GPU，60s（240 点）环 + `console:resources` 事件。
+//! 采样不随控制台窗口关闭降频（始终写入环，仅在窗口存在时推送事件）。
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -12,8 +13,8 @@ use crate::logging;
 use crate::os::resource::{self, GpuMeter};
 use crate::runtime::Runtime;
 
-const RING_LIMIT: usize = 60;
-const TICK: Duration = Duration::from_secs(1);
+const RING_LIMIT: usize = 240;
+const TICK: Duration = Duration::from_millis(250);
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -144,14 +145,14 @@ mod tests {
     }
 
     #[test]
-    fn store_keeps_latest_60_in_order() {
+    fn store_keeps_latest_240_in_order() {
         let store = ResourceStore::new();
-        for at in 0..70 {
+        for at in 0..270 {
             store.push(sample(at));
         }
         let snapshot = store.snapshot();
-        assert_eq!(snapshot.len(), 60);
-        assert_eq!(snapshot[0].at, 10);
-        assert_eq!(snapshot[59].at, 69);
+        assert_eq!(snapshot.len(), 240);
+        assert_eq!(snapshot[0].at, 30);
+        assert_eq!(snapshot[239].at, 269);
     }
 }

@@ -113,8 +113,8 @@ export function createMockApi(): ConsoleApi {
   }
 
   let resources: ResourceSample[] = [];
-  for (let index = 0; index < 55; index += 1) {
-    resources.push(makeSample(now - (54 - index) * 1000, index, false));
+  for (let index = 0; index < 240; index += 1) {
+    resources.push(makeSample(now - (239 - index) * 250, index, false));
   }
 
   function setExists(entry: string): boolean {
@@ -247,10 +247,10 @@ export function createMockApi(): ConsoleApi {
 
   window.setInterval(() => {
     tick += 1;
-    const sample = makeSample(Date.now(), 54 + tick, true);
-    resources = [...resources, sample].slice(-60);
+    const sample = makeSample(Date.now(), 239 + tick, true);
+    resources = [...resources, sample].slice(-240);
     emitResource(sample);
-  }, 1000);
+  }, 250);
 
   window.setInterval(() => {
     seq += 1;
