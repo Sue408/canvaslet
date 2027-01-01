@@ -1,5 +1,5 @@
-//! 资源采样：4Hz（250ms）进程树 CPU / 内存 / GPU，60s（240 点）环 + `console:resources` 事件。
-//! 采样不随控制台窗口关闭降频（始终写入环，仅在窗口存在时推送事件）。
+//! 资源采样：控制台窗口存在时 30Hz（33.3ms）进程树 CPU / 内存 / GPU，60s（1800 点）环。
+//! 控制台窗口关闭时停止采样并清空环（托盘常驻期间不占采样开销）。
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -13,8 +13,10 @@ use crate::logging;
 use crate::os::resource::{self, GpuMeter};
 use crate::runtime::Runtime;
 
-const RING_LIMIT: usize = 240;
-const TICK: Duration = Duration::from_millis(250);
+const RING_LIMIT: usize = 1800;
+const TICK: Duration = Duration::from_nanos(1_000_000_000 / 30);
+const IDLE_POLL: Duration = Duration::from_millis(100);
+const SHUTDOWN_POLL: Duration = Duration::from_millis(10);
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -45,6 +47,13 @@ impl ResourceStore {
             guard.pop_front();
         }
         guard.push_back(sample);
+    }
+
+    pub(crate) fn clear(&self) {
+        self.samples
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
     }
 
     pub(crate) fn snapshot(&self) -> Vec<ResourceSample> {
@@ -80,35 +89,73 @@ pub(crate) fn start_resource_worker(rt: Arc<Runtime>, store: Arc<ResourceStore>,
     }
 }
 
-fn sleep_tick(rt: &Runtime) -> bool {
-    let steps = 10;
-    for _ in 0..steps {
+fn wait_until(rt: &Runtime, deadline: Instant) -> bool {
+    loop {
         if rt.is_shutting_down() {
             return false;
         }
-        thread::sleep(TICK / steps);
+        let now = Instant::now();
+        if now >= deadline {
+            return true;
+        }
+        thread::sleep((deadline - now).min(SHUTDOWN_POLL));
     }
-    !rt.is_shutting_down()
+}
+
+fn sleep_interruptible(rt: &Runtime, duration: Duration) -> bool {
+    wait_until(rt, Instant::now() + duration)
 }
 
 fn resource_loop(rt: Arc<Runtime>, store: Arc<ResourceStore>, app: AppHandle) {
     let mut gpu = GpuMeter::new();
-    let mut previous = resource::sample_process_tree().map(|tree| (tree.cpu_100ns, Instant::now()));
+    let mut sampler = resource::ProcessTreeSampler::new();
+    let mut previous: Option<(u64, Instant)> = None;
+    let mut next_tick = Instant::now();
+    let mut idle_cleared = false;
     loop {
-        if !sleep_tick(&rt) {
+        if rt.is_shutting_down() {
             return;
         }
-        let Some(tree) = resource::sample_process_tree() else {
+        if app.get_webview_window("console").is_none() {
+            if !idle_cleared {
+                store.clear();
+                idle_cleared = true;
+            }
+            sampler.reset();
+            previous = None;
+            if !sleep_interruptible(&rt, IDLE_POLL) {
+                return;
+            }
+            continue;
+        }
+        idle_cleared = false;
+        if previous.is_none() {
+            previous = sampler
+                .sample()
+                .map(|tree| (tree.cpu_100ns, Instant::now()));
+            next_tick = Instant::now() + TICK;
+        }
+        if !wait_until(&rt, next_tick) {
+            return;
+        }
+        let now = Instant::now();
+        next_tick += TICK;
+        if next_tick <= now {
+            next_tick = now + TICK;
+        }
+        if app.get_webview_window("console").is_none() {
+            continue;
+        }
+        let Some(tree) = sampler.sample() else {
             continue;
         };
         let now = Instant::now();
-        let cpu = match previous {
-            Some((previous_cpu, previous_at)) => {
-                let wall_100ns = now.duration_since(previous_at).as_nanos() as u64 / 100;
-                resource::cpu_cores(previous_cpu, tree.cpu_100ns, wall_100ns)
-            }
-            None => None,
+        let Some((previous_cpu, previous_at)) = previous else {
+            previous = Some((tree.cpu_100ns, now));
+            continue;
         };
+        let wall_100ns = now.duration_since(previous_at).as_nanos() as u64 / 100;
+        let cpu = resource::cpu_cores(previous_cpu, tree.cpu_100ns, wall_100ns);
         previous = Some((tree.cpu_100ns, now));
         let Some(cpu) = cpu else {
             continue;
@@ -145,14 +192,33 @@ mod tests {
     }
 
     #[test]
-    fn store_keeps_latest_240_in_order() {
+    fn store_keeps_latest_1800_in_order() {
         let store = ResourceStore::new();
-        for at in 0..270 {
+        for at in 0..1830 {
             store.push(sample(at));
         }
         let snapshot = store.snapshot();
-        assert_eq!(snapshot.len(), 240);
+        assert_eq!(snapshot.len(), 1800);
         assert_eq!(snapshot[0].at, 30);
-        assert_eq!(snapshot[239].at, 269);
+        assert_eq!(snapshot[1799].at, 1829);
+    }
+
+    #[test]
+    fn store_clear_drops_samples() {
+        let store = ResourceStore::new();
+        store.push(sample(1));
+        store.push(sample(2));
+        store.clear();
+        assert!(store.snapshot().is_empty());
+        store.push(sample(3));
+        assert_eq!(store.snapshot().len(), 1);
+    }
+
+    #[test]
+    fn ring_covers_sixty_seconds_at_thirty_hertz() {
+        assert_eq!(RING_LIMIT, 1800);
+        let span = TICK * RING_LIMIT as u32;
+        assert!(span >= Duration::from_secs(59));
+        assert!(span <= Duration::from_secs(61));
     }
 }

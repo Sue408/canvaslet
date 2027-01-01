@@ -138,4 +138,79 @@ describe("buildChart", () => {
     const geometry = buildChart([point(70_000, 2), point(30_000, 1), point(0, 2)], 2);
     expect(geometry.lines[0]).toBe("M180.0,50.0 L358.0,0.0");
   });
+
+  it("smooths multi-point segments with monotone cubic curves", () => {
+    const geometry = buildChart([point(30_000, 1), point(20_000, 1.5), point(0, 2)], 2);
+    expect(geometry.lines).toHaveLength(1);
+    expect(geometry.lines[0].startsWith("M180.0,50.0 C")).toBe(true);
+    expect(geometry.lines[0].endsWith(" 358.0,0.0")).toBe(true);
+    expect(geometry.areas[0].startsWith(geometry.lines[0])).toBe(true);
+    expect(geometry.areas[0].endsWith(" L358.0,100.0 L180.0,100.0 Z")).toBe(true);
+    expect(geometry.latest).toEqual({ x: 358, y: 0 });
+  });
+
+  it("keeps peaks and curve control points inside the value range", () => {
+    const geometry = buildChart(
+      [point(30_000, 0), point(20_000, 2), point(10_000, 0), point(0, 0.5)],
+      2,
+    );
+    const path = geometry.lines[0];
+    expect(path).toContain("239.3,0.0");
+    expect(path).toContain("298.7,100.0");
+    const numbers = (path.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
+    expect(numbers.length % 2).toBe(0);
+    for (let index = 0; index < numbers.length; index += 2) {
+      expect(numbers[index]).toBeGreaterThanOrEqual(0);
+      expect(numbers[index]).toBeLessThanOrEqual(360);
+      expect(numbers[index + 1]).toBeGreaterThanOrEqual(0);
+      expect(numbers[index + 1]).toBeLessThanOrEqual(100);
+    }
+    expect(geometry.latest).toEqual(mapChartPoint(endAt, 0.5, 2, endAt));
+  });
+
+  it("smooths each segment independently across null gaps", () => {
+    const geometry = buildChart(
+      [
+        point(40_000, 1),
+        point(35_000, 1.2),
+        point(30_000, 0.9),
+        point(20_000, null),
+        point(12_000, 1),
+        point(6_000, 1.4),
+        point(0, 0.8),
+      ],
+      2,
+    );
+    expect(geometry.lines).toHaveLength(2);
+    expect(geometry.lines.every((line) => line.includes(" C"))).toBe(true);
+    expect(geometry.areas).toHaveLength(2);
+    expect(geometry.areas[0].startsWith(geometry.lines[0])).toBe(true);
+    expect(geometry.areas[1].startsWith(geometry.lines[1])).toBe(true);
+  });
+
+  it("decimates dense series while preserving spikes and the latest point", () => {
+    const count = 1800;
+    const step = CHART_WINDOW_MS / count;
+    const dense: ChartPoint[] = [];
+    let spikeAt = -1;
+    for (let index = 0; index < count; index += 1) {
+      const at = endAt - (count - 1 - index) * step;
+      const value = index === 900 ? 1.9 : 0.2 + (index % 17) * 0.01;
+      if (index === 900) spikeAt = at;
+      dense.push({ at, value });
+    }
+    const geometry = buildChart(dense, 2);
+    const path = geometry.lines[0];
+    expect(path.split("C").length - 1).toBeLessThanOrEqual(362);
+    const spike = mapChartPoint(spikeAt, 1.9, 2, endAt);
+    expect(path).toContain(`${spike.x.toFixed(1)},${spike.y.toFixed(1)}`);
+    const lastValue = dense[dense.length - 1].value as number;
+    expect(path.endsWith(fmtPoint(lastValue))).toBe(true);
+    expect(geometry.latest).toEqual(mapChartPoint(endAt, lastValue, 2, endAt));
+  });
 });
+
+function fmtPoint(value: number): string {
+  const mapped = mapChartPoint(1_000_000, value, 2, 1_000_000);
+  return `${mapped.x.toFixed(1)},${mapped.y.toFixed(1)}`;
+}

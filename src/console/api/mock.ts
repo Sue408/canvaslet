@@ -27,6 +27,9 @@ import {
   type MockSet,
 } from "./mock-helpers";
 
+export const MOCK_RESOURCE_INTERVAL_MS = 1000 / 30;
+export const MOCK_RESOURCE_LIMIT = 1800;
+
 export function createMockApi(): ConsoleApi {
   const params = new URLSearchParams(window.location.search);
   const scenario = params.get("scenario");
@@ -113,8 +116,10 @@ export function createMockApi(): ConsoleApi {
   }
 
   let resources: ResourceSample[] = [];
-  for (let index = 0; index < 240; index += 1) {
-    resources.push(makeSample(now - (239 - index) * 250, index, false));
+  for (let index = 0; index < MOCK_RESOURCE_LIMIT; index += 1) {
+    resources.push(
+      makeSample(now - (MOCK_RESOURCE_LIMIT - 1 - index) * MOCK_RESOURCE_INTERVAL_MS, index, false),
+    );
   }
 
   function setExists(entry: string): boolean {
@@ -247,10 +252,10 @@ export function createMockApi(): ConsoleApi {
 
   window.setInterval(() => {
     tick += 1;
-    const sample = makeSample(Date.now(), 239 + tick, true);
-    resources = [...resources, sample].slice(-240);
+    const sample = makeSample(Date.now(), MOCK_RESOURCE_LIMIT - 1 + tick, true);
+    resources = [...resources, sample].slice(-MOCK_RESOURCE_LIMIT);
     emitResource(sample);
-  }, 250);
+  }, MOCK_RESOURCE_INTERVAL_MS);
 
   window.setInterval(() => {
     seq += 1;

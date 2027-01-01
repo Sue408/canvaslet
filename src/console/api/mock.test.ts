@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createMockApi } from "./mock";
+import {
+  createMockApi,
+  MOCK_RESOURCE_INTERVAL_MS,
+  MOCK_RESOURCE_LIMIT,
+} from "./mock";
 
 interface RecordedInterval {
   callback: () => void;
@@ -24,25 +28,30 @@ afterEach(() => {
 });
 
 describe("mock resources", () => {
-  it("samples at 4Hz and keeps a 240 point ring", async () => {
+  it("samples at 30Hz and keeps an 1800 point ring", async () => {
     const intervals = installMockWindow();
     const api = createMockApi();
-    expect(intervals.map((item) => item.ms)).toContain(250);
+    expect(MOCK_RESOURCE_LIMIT).toBe(1800);
+    expect(MOCK_RESOURCE_INTERVAL_MS).toBeCloseTo(33.333, 3);
+    expect(intervals.map((item) => item.ms)).toContain(MOCK_RESOURCE_INTERVAL_MS);
 
     const initial = await api.snapshot();
-    expect(initial.resources).toHaveLength(240);
-    expect(initial.resources[1].at - initial.resources[0].at).toBe(250);
+    expect(initial.resources).toHaveLength(MOCK_RESOURCE_LIMIT);
+    expect(initial.resources[1].at - initial.resources[0].at).toBeCloseTo(
+      MOCK_RESOURCE_INTERVAL_MS,
+      2,
+    );
 
     const received: number[] = [];
     await api.onResources((sample) => received.push(sample.at));
-    const tick = intervals.find((item) => item.ms === 250);
+    const tick = intervals.find((item) => item.ms === MOCK_RESOURCE_INTERVAL_MS);
     expect(tick).toBeDefined();
     tick!.callback();
     expect(received).toHaveLength(1);
 
     const next = await api.snapshot();
-    expect(next.resources).toHaveLength(240);
-    expect(next.resources[239].at).toBe(received[0]);
+    expect(next.resources).toHaveLength(MOCK_RESOURCE_LIMIT);
+    expect(next.resources[MOCK_RESOURCE_LIMIT - 1].at).toBe(received[0]);
     expect(next.resources[0].at).toBeGreaterThan(initial.resources[0].at);
   });
 });

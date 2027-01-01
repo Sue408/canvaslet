@@ -12,12 +12,12 @@ import type {
 } from "../api/contract";
 import { keepLogsAfterSeq, mergeLogs } from "../lib/logs";
 
-const RESOURCE_LIMIT = 240;
+const RESOURCE_LIMIT = 1800;
 const LOG_LIMIT = 500;
 
 export const snapshot = shallowRef<ConsoleSnapshot | null>(null);
 export const logs = ref<LogEntry[]>([]);
-export const resources = ref<ResourceSample[]>([]);
+export const resources = shallowRef<ResourceSample[]>([]);
 
 let api: ConsoleApi | null = null;
 let started: Promise<void> | null = null;
@@ -31,6 +31,21 @@ function mergeSamples(
   current: readonly ResourceSample[],
   incoming: readonly ResourceSample[],
 ): ResourceSample[] {
+  if (incoming.length === 1) {
+    const sample = incoming[0];
+    const last = current.length > 0 ? current[current.length - 1] : null;
+    if (!last || sample.at > last.at) {
+      const start = current.length >= RESOURCE_LIMIT ? current.length - RESOURCE_LIMIT + 1 : 0;
+      const merged = current.slice(start);
+      merged.push(sample);
+      return merged;
+    }
+    if (last.at === sample.at) {
+      const merged = current.slice();
+      merged[merged.length - 1] = sample;
+      return merged;
+    }
+  }
   const byAt = new Map<number, ResourceSample>();
   for (const sample of current) byAt.set(sample.at, sample);
   for (const sample of incoming) byAt.set(sample.at, sample);

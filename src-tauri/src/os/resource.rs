@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::mem::size_of;
+use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{CloseHandle, FILETIME};
 use windows::Win32::System::Diagnostics::ToolHelp::{
@@ -94,25 +95,54 @@ fn sample_process(pid: u32) -> Option<(u64, u64)> {
     }
 }
 
-/// 采样当前进程树的累计 CPU 时间与工作集；快照失败返回 None。
-pub(crate) fn sample_process_tree() -> Option<ProcessTreeRaw> {
-    let rows = snapshot_processes()?;
-    let pids = descendant_pids(unsafe { GetCurrentProcessId() }, &rows);
-    let mut cpu_100ns = 0u64;
-    let mut working_set_bytes = 0u64;
-    let mut opened = 0usize;
-    for &pid in &pids {
-        if let Some((cpu, working_set)) = sample_process(pid) {
-            cpu_100ns = cpu_100ns.saturating_add(cpu);
-            working_set_bytes = working_set_bytes.saturating_add(working_set);
-            opened += 1;
+const TREE_REFRESH: Duration = Duration::from_millis(500);
+
+/// 进程树采样器：子进程拓扑低频刷新，CPU / 工作集每拍读取缓存 pid。
+pub(crate) struct ProcessTreeSampler {
+    pids: Vec<u32>,
+    refresh_at: Option<Instant>,
+}
+
+impl ProcessTreeSampler {
+    pub(crate) fn new() -> Self {
+        Self {
+            pids: Vec::new(),
+            refresh_at: None,
         }
     }
-    (opened > 0).then_some(ProcessTreeRaw {
-        cpu_100ns,
-        working_set_bytes,
-        pids,
-    })
+
+    pub(crate) fn reset(&mut self) {
+        self.pids.clear();
+        self.refresh_at = None;
+    }
+
+    /// 采样当前进程树的累计 CPU 时间与工作集；快照失败返回 None。
+    pub(crate) fn sample(&mut self) -> Option<ProcessTreeRaw> {
+        let should_refresh = match self.refresh_at {
+            None => true,
+            Some(at) => Instant::now() >= at,
+        };
+        if should_refresh {
+            let rows = snapshot_processes()?;
+            self.pids = descendant_pids(unsafe { GetCurrentProcessId() }, &rows);
+            self.refresh_at = Some(Instant::now() + TREE_REFRESH);
+        }
+        let mut cpu_100ns = 0u64;
+        let mut working_set_bytes = 0u64;
+        let mut opened = 0usize;
+        for &pid in &self.pids {
+            if let Some((cpu, working_set)) = sample_process(pid) {
+                cpu_100ns = cpu_100ns.saturating_add(cpu);
+                working_set_bytes = working_set_bytes.saturating_add(working_set);
+                opened += 1;
+            }
+        }
+        (opened > 0).then_some(ProcessTreeRaw {
+            cpu_100ns,
+            working_set_bytes,
+            pids: self.pids.clone(),
+        })
+    }
 }
 
 /// CPU 增量换算为 core 数（1 core = 一个核心满载）；墙钟为 0 或计数回退返回 None。
@@ -309,5 +339,19 @@ mod tests {
         assert_eq!(sum_gpu_usage(&items, &[99]), 40.0);
         assert_eq!(sum_gpu_usage(&items, &[55]), 0.0);
         assert_eq!(sum_gpu_usage(&[], &[10]), 0.0);
+    }
+
+    #[test]
+    fn process_tree_sampler_includes_current_process_and_resets() {
+        let me = std::process::id();
+        let mut sampler = ProcessTreeSampler::new();
+        let first = sampler.sample().expect("首次进程树采样");
+        assert!(first.pids.contains(&me));
+        assert!(first.working_set_bytes > 0);
+        let cached = sampler.sample().expect("缓存 pid 采样");
+        assert!(cached.pids.contains(&me));
+        sampler.reset();
+        let refreshed = sampler.sample().expect("重置后刷新采样");
+        assert!(refreshed.pids.contains(&me));
     }
 }
