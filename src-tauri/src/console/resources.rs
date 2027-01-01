@@ -17,9 +17,9 @@ const RING_LIMIT: usize = 480;
 const TICK: Duration = Duration::from_nanos(1_000_000_000 / 8);
 const IDLE_POLL: Duration = Duration::from_millis(100);
 const SHUTDOWN_POLL: Duration = Duration::from_millis(10);
-const CPU_WINDOW: Duration = Duration::from_secs(1);
-const CPU_WARMUP: Duration = Duration::from_millis(500);
-const GPU_EMA_ALPHA: f64 = 0.25;
+const CPU_WINDOW: Duration = Duration::from_secs(2);
+const CPU_WARMUP: Duration = Duration::from_secs(1);
+const GPU_EMA_ALPHA: f64 = 0.11;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -261,7 +261,7 @@ mod tests {
         let mut first_index = None;
         let mut cpu_100ns = 0u64;
         let increments = [4u64, 4, 4, 3];
-        for index in 0..32u64 {
+        for index in 0..48u64 {
             if index > 0 {
                 cpu_100ns += increments[((index - 1) % 4) as usize] * 156_250;
             }
@@ -274,7 +274,7 @@ mod tests {
                 values.push(value);
             }
         }
-        assert!(first_index.expect("warmup should finish") >= 4);
+        assert!(first_index.expect("warmup should finish") >= 8);
         assert!(!values.is_empty());
         let expected = 0.46875;
         for value in &values {
@@ -291,7 +291,7 @@ mod tests {
         assert_eq!(smooth_gpu(&mut ema, None), None);
         assert_eq!(smooth_gpu(&mut ema, Some(4.0)), Some(4.0));
         let next = smooth_gpu(&mut ema, Some(0.0)).expect("smoothed");
-        assert!(next > 2.9 && next < 3.1, "unexpected ema {next}");
+        assert!(next > 3.5 && next < 3.62, "unexpected ema {next}");
         assert_eq!(smooth_gpu(&mut ema, None), None);
         assert_eq!(smooth_gpu(&mut ema, Some(2.0)), Some(2.0));
     }
