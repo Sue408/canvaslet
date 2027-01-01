@@ -12,6 +12,7 @@ pub(crate) mod input;
 pub(crate) mod media;
 pub(crate) mod resource;
 pub(crate) mod shell;
+pub(crate) mod single_instance;
 pub(crate) mod system;
 pub(crate) mod theme;
 pub(crate) mod time;

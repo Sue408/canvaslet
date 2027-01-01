@@ -25,6 +25,10 @@ use crate::runtime::{Bootstrap, Runtime};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let primary = match os::single_instance::acquire() {
+        os::single_instance::Role::Primary(primary) => primary,
+        os::single_instance::Role::Secondary => std::process::exit(0),
+    };
     let bootstrap_dir = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(PathBuf::from))
@@ -36,9 +40,6 @@ pub fn run() {
 
     let fallback_root = boot.service_root.clone();
     let built = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            console::open_console(app.clone());
-        }))
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Destroyed = event {
                 if window.label() == "console" {
@@ -147,6 +148,17 @@ pub fn run() {
             runtime::start_entry_watch(rt.clone());
             if console::should_auto_open(&boot) {
                 console::open_console(app.handle().clone());
+            }
+            let listener_app = app.handle().clone();
+            match primary.start_listener(rt.shutdown_flag(), move || {
+                console::open_console(listener_app.clone());
+            }) {
+                Ok(handle) => rt.register_worker(handle),
+                Err(err) => {
+                    logging::error("app", "single_instance_failed")
+                        .field("reason", logging::io_error(&err))
+                        .emit();
+                }
             }
             Ok(())
         })
