@@ -146,63 +146,6 @@ pub(crate) fn remove_taskbar_button(hwnd: HWND) {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::UI::WindowsAndMessaging::{
-        SET_WINDOW_POS_FLAGS, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WINDOWPOS,
-    };
-
-    fn wp(x: i32, y: i32, insert_after: HWND, flags: u32) -> WINDOWPOS {
-        WINDOWPOS {
-            hwnd: HWND::default(),
-            hwndInsertAfter: insert_after,
-            x,
-            y,
-            cx: 100,
-            cy: 100,
-            flags: SET_WINDOW_POS_FLAGS(flags),
-        }
-    }
-
-    #[test]
-    fn offscreen_block_only_applies_when_enabled() {
-        let mut value = wp(-32000, -32000, HWND_BOTTOM, 0);
-        let fix =
-            fix_window_pos_changing(LPARAM(&mut value as *mut WINDOWPOS as isize), true, false);
-        assert!(fix.blocked_offscreen);
-        assert_eq!(value.flags.0 & SWP_NOMOVE.0, SWP_NOMOVE.0);
-        assert_eq!(value.flags.0 & SWP_NOSIZE.0, SWP_NOSIZE.0);
-
-        let mut value = wp(-32000, -32000, HWND_BOTTOM, 0);
-        let fix =
-            fix_window_pos_changing(LPARAM(&mut value as *mut WINDOWPOS as isize), false, false);
-        assert!(!fix.blocked_offscreen);
-        assert_eq!(value.flags.0 & SWP_NOMOVE.0, 0);
-    }
-
-    #[test]
-    fn force_bottom_clamps_zorder_unless_nozorder() {
-        let mut value = wp(10, 20, HWND::default(), 0);
-        let fix =
-            fix_window_pos_changing(LPARAM(&mut value as *mut WINDOWPOS as isize), false, true);
-        assert!(fix.forced_bottom);
-        assert_eq!(value.hwndInsertAfter, HWND_BOTTOM);
-
-        let mut value = wp(10, 20, HWND::default(), SWP_NOZORDER.0);
-        let fix =
-            fix_window_pos_changing(LPARAM(&mut value as *mut WINDOWPOS as isize), false, true);
-        assert!(!fix.forced_bottom);
-        assert_eq!(value.hwndInsertAfter, HWND::default());
-
-        let mut value = wp(10, 20, HWND_BOTTOM, 0);
-        let fix =
-            fix_window_pos_changing(LPARAM(&mut value as *mut WINDOWPOS as isize), false, true);
-        assert!(!fix.forced_bottom, "已在栈底不重复处理");
-    }
-}
-
 /// WM_SIZE 的 wParam：SIZE_MINIMIZED
 pub(crate) const SIZE_MINIMIZED_VALUE: u32 = 1;
 
@@ -267,4 +210,61 @@ pub(crate) fn fix_window_pos_changing(
         }
     }
     fix
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SET_WINDOW_POS_FLAGS, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WINDOWPOS,
+    };
+
+    fn wp(x: i32, y: i32, insert_after: HWND, flags: u32) -> WINDOWPOS {
+        WINDOWPOS {
+            hwnd: HWND::default(),
+            hwndInsertAfter: insert_after,
+            x,
+            y,
+            cx: 100,
+            cy: 100,
+            flags: SET_WINDOW_POS_FLAGS(flags),
+        }
+    }
+
+    #[test]
+    fn offscreen_block_only_applies_when_enabled() {
+        let mut value = wp(-32000, -32000, HWND_BOTTOM, 0);
+        let fix =
+            fix_window_pos_changing(LPARAM(&mut value as *mut WINDOWPOS as isize), true, false);
+        assert!(fix.blocked_offscreen);
+        assert_eq!(value.flags.0 & SWP_NOMOVE.0, SWP_NOMOVE.0);
+        assert_eq!(value.flags.0 & SWP_NOSIZE.0, SWP_NOSIZE.0);
+
+        let mut value = wp(-32000, -32000, HWND_BOTTOM, 0);
+        let fix =
+            fix_window_pos_changing(LPARAM(&mut value as *mut WINDOWPOS as isize), false, false);
+        assert!(!fix.blocked_offscreen);
+        assert_eq!(value.flags.0 & SWP_NOMOVE.0, 0);
+    }
+
+    #[test]
+    fn force_bottom_clamps_zorder_unless_nozorder() {
+        let mut value = wp(10, 20, HWND::default(), 0);
+        let fix =
+            fix_window_pos_changing(LPARAM(&mut value as *mut WINDOWPOS as isize), false, true);
+        assert!(fix.forced_bottom);
+        assert_eq!(value.hwndInsertAfter, HWND_BOTTOM);
+
+        let mut value = wp(10, 20, HWND::default(), SWP_NOZORDER.0);
+        let fix =
+            fix_window_pos_changing(LPARAM(&mut value as *mut WINDOWPOS as isize), false, true);
+        assert!(!fix.forced_bottom);
+        assert_eq!(value.hwndInsertAfter, HWND::default());
+
+        let mut value = wp(10, 20, HWND_BOTTOM, 0);
+        let fix =
+            fix_window_pos_changing(LPARAM(&mut value as *mut WINDOWPOS as isize), false, true);
+        assert!(!fix.forced_bottom, "已在栈底不重复处理");
+    }
 }
