@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildChart,
   CHART_WINDOW_MS,
+  latestPercent,
   mapChartPoint,
   niceRange,
   type ChartPoint,
@@ -55,6 +56,24 @@ describe("mapChartPoint", () => {
     expect(mapChartPoint(endAt, 0.15, 0.3, endAt).y).toBe(50);
     expect(mapChartPoint(endAt, 9, 0.3, endAt).y).toBe(0);
     expect(mapChartPoint(endAt, -1, 0.3, endAt).y).toBe(100);
+  });
+});
+
+describe("latestPercent", () => {
+  it("returns null without a latest point", () => {
+    expect(latestPercent(null)).toBeNull();
+  });
+
+  it("maps chart coordinates to percentages of the plot area", () => {
+    expect(latestPercent({ x: 0, y: 0 })).toEqual({ left: 0, top: 0 });
+    expect(latestPercent({ x: 180, y: 50 })).toEqual({ left: 50, top: 50 });
+    const right = latestPercent({ x: 358, y: 100 });
+    expect(right).not.toBeNull();
+    expect(right!.left).toBeCloseTo(99.444, 3);
+    expect(right!.top).toBe(100);
+    const left = latestPercent({ x: 2, y: 25 });
+    expect(left!.left).toBeCloseTo(0.556, 3);
+    expect(left!.top).toBe(25);
   });
 });
 

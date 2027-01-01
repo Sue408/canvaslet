@@ -14,6 +14,11 @@ export interface ChartPaths {
   latest: { x: number; y: number } | null;
 }
 
+export interface ChartPercent {
+  left: number;
+  top: number;
+}
+
 const MULTIPLIERS = [1, 2, 2.5, 5];
 
 export function niceRange(values: ReadonlyArray<number | null | undefined>, floor: number): number {
@@ -44,6 +49,14 @@ export function mapChartPoint(
   const x = PAD_X + ratio * (CHART_WIDTH - PAD_X * 2);
   const clamped = range > 0 ? Math.min(1, Math.max(0, value / range)) : 0;
   return { x, y: CHART_HEIGHT * (1 - clamped) };
+}
+
+export function latestPercent(latest: { x: number; y: number } | null): ChartPercent | null {
+  if (!latest) return null;
+  return {
+    left: (latest.x / CHART_WIDTH) * 100,
+    top: (latest.y / CHART_HEIGHT) * 100,
+  };
 }
 
 function fmt(value: number): string {

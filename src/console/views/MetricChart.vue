@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { t } from "../i18n";
-import { buildChart, type ChartPoint } from "../lib/chart";
+import { buildChart, latestPercent, type ChartPoint } from "../lib/chart";
 import { formatAxis, formatRange, type MetricKind } from "../lib/format";
 
 const props = defineProps<{ kind: MetricKind; points: ChartPoint[]; range: number }>();
 
 const colorClass = computed(() => (props.kind === "cpu" ? "c1" : props.kind === "memory" ? "c2" : "c3"));
 const paths = computed(() => buildChart(props.points, props.range));
+const latestDot = computed(() => {
+  const percent = latestPercent(paths.value.latest);
+  return percent ? { left: `${percent.left}%`, top: `${percent.top}%` } : null;
+});
 const title = computed(() => {
   if (props.kind === "cpu") return "CPU";
   if (props.kind === "memory") return t("perf.memory");
@@ -61,15 +65,14 @@ const tickLabels = computed(() =>
             :class="colorClass"
             :d="path"
           />
-          <circle
-            v-if="paths.latest"
-            class="point"
-            :class="colorClass"
-            :cx="paths.latest.x"
-            :cy="paths.latest.y"
-            r="2.5"
-          />
         </svg>
+        <span
+          v-if="latestDot"
+          class="chart-dot"
+          :class="colorClass"
+          :style="latestDot"
+          aria-hidden="true"
+        ></span>
       </div>
     </div>
     <div class="chart-axis">
