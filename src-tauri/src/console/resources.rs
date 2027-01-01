@@ -197,7 +197,7 @@ fn resource_loop(rt: Arc<Runtime>, store: Arc<ResourceStore>, app: AppHandle) {
         let sample = ResourceSample {
             at: epoch_ms(),
             cpu,
-            mem_mb: resource::mem_mb(tree.working_set_bytes),
+            mem_mb: resource::mem_mb(tree.private_working_set_bytes),
             gpu: gpu_value,
         };
         store.push(sample.clone());

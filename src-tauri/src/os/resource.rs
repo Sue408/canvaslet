@@ -13,17 +13,19 @@ use windows::Win32::System::Performance::{
     PdhAddEnglishCounterW, PdhCloseQuery, PdhCollectQueryData, PdhGetFormattedCounterArrayW,
     PdhOpenQueryW,
 };
-use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+use windows::Win32::System::ProcessStatus::{
+    GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX2,
+};
 use windows::Win32::System::Threading::{
     GetCurrentProcessId, GetProcessTimes, OpenProcess, PROCESS_QUERY_INFORMATION, PROCESS_VM_READ,
 };
 use windows::core::{PCWSTR, PWSTR};
 
-/// 当前进程及其全部后代的 CPU 时间（100ns）与工作集（字节）快照。
+/// 当前进程及其全部后代的 CPU 时间（100ns）与私有工作集（字节）快照。
 #[derive(Debug, Clone)]
 pub(crate) struct ProcessTreeRaw {
     pub(crate) cpu_100ns: u64,
-    pub(crate) working_set_bytes: u64,
+    pub(crate) private_working_set_bytes: u64,
     pub(crate) pids: Vec<u32>,
 }
 
@@ -82,16 +84,20 @@ fn sample_process(pid: u32) -> Option<(u64, u64)> {
         let mut kernel = FILETIME::default();
         let mut user = FILETIME::default();
         let times = GetProcessTimes(process, &mut creation, &mut exit, &mut kernel, &mut user);
-        let mut counters = PROCESS_MEMORY_COUNTERS {
-            cb: size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
+        let mut counters = PROCESS_MEMORY_COUNTERS_EX2 {
+            cb: size_of::<PROCESS_MEMORY_COUNTERS_EX2>() as u32,
             ..Default::default()
         };
-        let memory = GetProcessMemoryInfo(process, &mut counters, counters.cb);
+        let memory = GetProcessMemoryInfo(
+            process,
+            (&mut counters as *mut PROCESS_MEMORY_COUNTERS_EX2).cast::<PROCESS_MEMORY_COUNTERS>(),
+            counters.cb,
+        );
         let _ = CloseHandle(process);
         times.ok()?;
         memory.ok()?;
         let cpu = filetime_u64(&kernel).saturating_add(filetime_u64(&user));
-        Some((cpu, counters.WorkingSetSize as u64))
+        Some((cpu, counters.PrivateWorkingSetSize as u64))
     }
 }
 
@@ -128,18 +134,19 @@ impl ProcessTreeSampler {
             self.refresh_at = Some(Instant::now() + TREE_REFRESH);
         }
         let mut cpu_100ns = 0u64;
-        let mut working_set_bytes = 0u64;
+        let mut private_working_set_bytes = 0u64;
         let mut opened = 0usize;
         for &pid in &self.pids {
-            if let Some((cpu, working_set)) = sample_process(pid) {
+            if let Some((cpu, private_working_set)) = sample_process(pid) {
                 cpu_100ns = cpu_100ns.saturating_add(cpu);
-                working_set_bytes = working_set_bytes.saturating_add(working_set);
+                private_working_set_bytes =
+                    private_working_set_bytes.saturating_add(private_working_set);
                 opened += 1;
             }
         }
         (opened > 0).then_some(ProcessTreeRaw {
             cpu_100ns,
-            working_set_bytes,
+            private_working_set_bytes,
             pids: self.pids.clone(),
         })
     }
@@ -347,7 +354,7 @@ mod tests {
         let mut sampler = ProcessTreeSampler::new();
         let first = sampler.sample().expect("首次进程树采样");
         assert!(first.pids.contains(&me));
-        assert!(first.working_set_bytes > 0);
+        assert!(first.private_working_set_bytes > 0);
         let cached = sampler.sample().expect("缓存 pid 采样");
         assert!(cached.pids.contains(&me));
         sampler.reset();
