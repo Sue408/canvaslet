@@ -1,6 +1,7 @@
 //! 目录变更监听原语（OS 接口层）：ReadDirectoryChangesW 封装。
 //!
 //! 每次 `spawn` 启动一条命名线程，阻塞等待目录通知；变更路径批量回调给上层。
+//! `spawn` 等监听线程发出第一次目录读请求后才返回，返回即已就绪。
 //! 取消通过共享退出标志 + 100ms 轮询；目录失效等错误以一次空路径列表通知后退出。
 
 use std::ffi::c_void;
@@ -8,6 +9,7 @@ use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
 use std::thread::JoinHandle;
 
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT};
@@ -49,20 +51,37 @@ pub(crate) fn spawn(
         .map_err(|err| std::io::Error::from_raw_os_error(err.code().0))?;
     let handle_addr = handle.0 as isize;
     let event_addr = event.0 as isize;
+    let (ready_tx, ready_rx) = mpsc::sync_channel::<std::io::Result<()>>(1);
     let spawned = std::thread::Builder::new()
         .name("dir.watch".to_string())
         .spawn(move || {
             let handle = HANDLE(handle_addr as *mut c_void);
             let event = HANDLE(event_addr as *mut c_void);
-            watch_loop(handle, event, recursive, stop, on_change);
+            watch_loop(handle, event, recursive, stop, on_change, ready_tx);
         });
-    if spawned.is_err() {
-        unsafe {
-            let _ = CloseHandle(event);
-            let _ = CloseHandle(handle);
+    let joiner = match spawned {
+        Ok(joiner) => joiner,
+        Err(err) => {
+            unsafe {
+                let _ = CloseHandle(event);
+                let _ = CloseHandle(handle);
+            }
+            return Err(err);
+        }
+    };
+    match ready_rx.recv() {
+        Ok(Ok(())) => Ok(joiner),
+        Ok(Err(err)) => {
+            let _ = joiner.join();
+            Err(err)
+        }
+        Err(_) => {
+            let _ = joiner.join();
+            Err(std::io::Error::other(
+                "directory watcher exited before becoming ready",
+            ))
         }
     }
-    spawned
 }
 
 fn watch_loop(
@@ -71,7 +90,9 @@ fn watch_loop(
     recursive: bool,
     stop: Arc<AtomicBool>,
     on_change: impl Fn(Vec<String>),
+    ready: mpsc::SyncSender<std::io::Result<()>>,
 ) {
+    let mut ready = Some(ready);
     let mut buffer = vec![0u8; 16 * 1024];
     loop {
         if stop.load(Ordering::Relaxed) {
@@ -93,11 +114,17 @@ fn watch_loop(
                 None,
             )
         };
-        if issued.is_err() {
-            if !stop.load(Ordering::Relaxed) {
+        if let Err(err) = issued {
+            if let Some(ready) = ready.take() {
+                let io_err = std::io::Error::from_raw_os_error(err.code().0);
+                let _ = ready.send(Err(io_err));
+            } else if !stop.load(Ordering::Relaxed) {
                 on_change(Vec::new());
             }
             break;
+        }
+        if let Some(ready) = ready.take() {
+            let _ = ready.send(Ok(()));
         }
         let mut cancelled = false;
         loop {
