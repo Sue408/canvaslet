@@ -4,6 +4,7 @@ mod actions;
 mod asset_server;
 mod bridge;
 mod canvas;
+mod console;
 mod data;
 mod desktop;
 mod domain;
@@ -53,6 +54,7 @@ pub fn run() {
                         .field("canvas", label)
                         .emit();
                 }
+                rt.notify_state_changed();
             }
         })
         .register_asynchronous_uri_scheme_protocol(
@@ -80,6 +82,7 @@ pub fn run() {
             let rt = Runtime::new(app.handle().clone(), boot.clone());
             runtime::set(rt.clone());
             app.manage(rt.clone());
+            console::init(app.handle().clone(), rt.clone());
             desktop::hotplug::init(app.handle().clone(), canvas::reconcile_canvases);
 
             let zrt = rt.clone();

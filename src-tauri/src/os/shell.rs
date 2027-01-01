@@ -1,8 +1,14 @@
-//! 外壳启动原语（OS 接口层）：`ShellExecuteW` 打开目标（应用 / 文件夹 / URL）。
+//! 外壳启动 / 回收站原语（OS 接口层）：`ShellExecuteW` 打开目标，`SHFileOperationW` 移入回收站。
 
-use windows::Win32::UI::Shell::ShellExecuteW;
+use std::ffi::c_void;
+
+use windows::Win32::Foundation::HWND;
+use windows::Win32::UI::Shell::{
+    FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, SHFILEOPSTRUCTW,
+    SHFileOperationW, ShellExecuteW,
+};
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-use windows::core::{HSTRING, PCWSTR, w};
+use windows::core::{BOOL, HSTRING, PCWSTR, w};
 
 /// 按系统默认动词打开目标；失败返回英文原因（ShellExecuteW 返回值 <= 32）。
 pub(crate) fn launch(target: &str) -> Result<(), String> {
@@ -22,6 +28,33 @@ pub(crate) fn launch(target: &str) -> Result<(), String> {
         return Err(format!(
             "shell launch failed (code={code}) for target: {target}"
         ));
+    }
+    Ok(())
+}
+
+/// 把文件 / 目录移入回收站（不永久删除）；失败返回英文原因。
+#[allow(dead_code)]
+pub(crate) fn recycle(path: &str) -> Result<(), String> {
+    let mut wide: Vec<u16> = path.encode_utf16().collect();
+    wide.push(0);
+    wide.push(0);
+    let flags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI;
+    let mut operation = SHFILEOPSTRUCTW {
+        hwnd: HWND::default(),
+        wFunc: FO_DELETE,
+        pFrom: PCWSTR(wide.as_ptr()),
+        pTo: PCWSTR::null(),
+        fFlags: flags.0 as u16,
+        fAnyOperationsAborted: BOOL::default(),
+        hNameMappings: std::ptr::null_mut::<c_void>(),
+        lpszProgressTitle: PCWSTR::null(),
+    };
+    let result = unsafe { SHFileOperationW(&mut operation) };
+    if result != 0 {
+        return Err(format!("recycle failed (code={result}) for path: {path}"));
+    }
+    if operation.fAnyOperationsAborted.as_bool() {
+        return Err(format!("recycle aborted for path: {path}"));
     }
     Ok(())
 }

@@ -26,6 +26,8 @@ pub(crate) fn apply_config(rt: &Arc<Runtime>, text: &str) -> Result<(), String> 
                 .field("path", path)
                 .field("reason", &reason)
                 .emit();
+            rt.set_config_error(Some(reason.clone()));
+            rt.notify_state_changed();
             return Err(reason);
         }
     };
@@ -34,6 +36,7 @@ pub(crate) fn apply_config(rt: &Arc<Runtime>, text: &str) -> Result<(), String> 
     let launcher = new.launcher.len();
     let service_root = new.service_root.display().to_string();
     let click_through = new.click_through;
+    rt.set_config_error(None);
     rt.swap_boot(Arc::new(new));
     logging::info("config", "config.reloaded")
         .field("bindings", bindings)
@@ -58,6 +61,8 @@ pub(crate) fn apply_config(rt: &Arc<Runtime>, text: &str) -> Result<(), String> 
         logging::error("config", "config.reconcile_failed")
             .field("reason", &reason)
             .emit();
+        rt.set_config_error(Some(reason.clone()));
+        rt.notify_state_changed();
         return Err(reason);
     }
     Ok(())
@@ -75,4 +80,6 @@ pub(crate) fn reject_unreadable(rt: &Runtime, reason: &str) {
         .field("path", path)
         .field("reason", reason)
         .emit();
+    rt.set_config_error(Some(reason.to_string()));
+    rt.notify_state_changed();
 }

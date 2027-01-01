@@ -46,6 +46,15 @@ impl Level {
             Self::Debug => "DEBUG",
         }
     }
+
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::Error => "error",
+            Self::Warn => "warn",
+            Self::Info => "info",
+            Self::Debug => "debug",
+        }
+    }
 }
 
 /// `active` 是否通过 `max` 过滤。
@@ -120,6 +129,7 @@ struct LogState {
     level: Level,
     offset_min: i32,
     ring: VecDeque<String>,
+    target_path: PathBuf,
     #[cfg(not(test))]
     file: Option<LogFile>,
 }
@@ -130,6 +140,7 @@ impl Default for LogState {
             level: Level::Info,
             offset_min: 0,
             ring: VecDeque::with_capacity(RING_CAPACITY),
+            target_path: PathBuf::new(),
             #[cfg(not(test))]
             file: None,
         }
@@ -151,21 +162,25 @@ pub(crate) fn bootstrap_log_path(dir: &Path) -> PathBuf {
 }
 
 /// 注册日志订阅者（界面推送；控制台落地时由组合根调用）。
-#[allow(dead_code)]
 pub(crate) fn attach_sink(sink: Sink) {
     let _ = SINK.set(sink);
 }
 
-/// 取一份日志快照（控制台日志面板读取；PLAN-2 暂未接入）。
-#[allow(dead_code)]
+/// 取一份日志快照（控制台日志面板读取）。
 pub(crate) fn snapshot() -> Vec<String> {
     state().ring.iter().cloned().collect()
 }
 
-/// 清空内存缓冲（不清文件；控制台清屏用，PLAN-2 暂未接入）。
+/// 清空内存缓冲（不清文件；控制台清屏用）。
 #[allow(dead_code)]
 pub(crate) fn clear() {
     state().ring.clear();
+}
+
+/// 当前生效的日志目标路径与级别（配置失败时路径仍保留目标文件）。
+pub(crate) fn current_target() -> (PathBuf, &'static str) {
+    let guard = state();
+    (guard.target_path.clone(), guard.level.key())
 }
 
 /// 第一阶段：配置读取前的 bootstrap 日志（level=info，路径由组合根给出）。
@@ -182,6 +197,7 @@ pub(crate) fn configure(level: Level, path: &Path, offset_min: i32) {
             let mut guard = state();
             guard.level = effective;
             guard.offset_min = offset_min;
+            guard.target_path = path.to_path_buf();
             guard.file.take()
         };
         drop(previous);
@@ -205,10 +221,10 @@ pub(crate) fn configure(level: Level, path: &Path, offset_min: i32) {
     }
     #[cfg(test)]
     {
-        let _ = path;
         let mut guard = state();
         guard.level = effective;
         guard.offset_min = offset_min;
+        guard.target_path = path.to_path_buf();
     }
 }
 

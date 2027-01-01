@@ -283,7 +283,11 @@ fn process_events(rt: &Runtime, mapping: &HashMap<PathBuf, Vec<usize>>, roots: &
     if boot_changed {
         rt.swap_boot(Arc::new(updated));
     }
+    let changed = boot_changed || !navigations.is_empty();
     if navigations.is_empty() {
+        if changed {
+            rt.notify_state_changed();
+        }
         return;
     }
     rt.canvas.bump();
@@ -310,6 +314,9 @@ fn process_events(rt: &Runtime, mapping: &HashMap<PathBuf, Vec<usize>>, roots: &
         logging::error("canvas", "entry.schedule_failed")
             .field("reason", err)
             .emit();
+    }
+    if changed {
+        rt.notify_state_changed();
     }
 }
 

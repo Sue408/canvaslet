@@ -89,6 +89,7 @@ pub(crate) fn canvaslet_handshake(
         .field("cleaned", cleaned)
         .field("regions_cleared", regions_cleared)
         .emit();
+    rt.notify_state_changed();
     Ok(serde_json::json!({ "ok": true, "api": CONTRACT_API }))
 }
 

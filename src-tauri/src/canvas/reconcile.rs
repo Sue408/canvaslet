@@ -13,6 +13,11 @@ pub(crate) fn reconcile_canvases(app: &tauri::AppHandle) {
     let Some(rt) = runtime::get() else {
         return;
     };
+    reconcile_inner(app, &rt);
+    rt.notify_state_changed();
+}
+
+fn reconcile_inner(app: &tauri::AppHandle, rt: &runtime::Runtime) {
     let boot = rt.boot();
     let monitors = read_topology();
     logging::debug("canvas", "canvas.reconcile")
@@ -29,7 +34,7 @@ pub(crate) fn reconcile_canvases(app: &tauri::AppHandle) {
             return;
         }
         for slot in slots {
-            destroy_canvas(app, &rt, &slot.label);
+            destroy_canvas(app, rt, &slot.label);
         }
         rt.canvas.bump();
         logging::info("canvas", "canvas.idle")
@@ -85,6 +90,15 @@ pub(crate) fn reconcile_canvases(app: &tauri::AppHandle) {
                             logging::error("canvas", "canvas.safety_page")
                                 .field("label", &label)
                                 .field("reason", reason)
+                                .emit();
+                        }
+                        if rt.is_paused()
+                            && let Some(window) = app.get_webview_window(&label)
+                            && let Err(err) = window.hide()
+                        {
+                            logging::warn("canvas", "canvas.hide_failed")
+                                .field("label", &label)
+                                .field("reason", err)
                                 .emit();
                         }
                         rt.canvas.push(CanvasSlot {
@@ -174,7 +188,7 @@ pub(crate) fn reconcile_canvases(app: &tauri::AppHandle) {
                     }
                 }
             }
-            CanvasAction::Destroy { label } => destroy_canvas(app, &rt, &label),
+            CanvasAction::Destroy { label } => destroy_canvas(app, rt, &label),
         }
     }
     if action_count > 0 {

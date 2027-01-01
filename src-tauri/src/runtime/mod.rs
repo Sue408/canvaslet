@@ -20,6 +20,7 @@ use tauri::AppHandle;
 
 use crate::desktop::hit::HitState;
 use crate::logging;
+use crate::runtime::boot::BootstrapState;
 
 pub(crate) struct Runtime {
     pub(crate) app: AppHandle,
@@ -30,12 +31,21 @@ pub(crate) struct Runtime {
     pub(crate) canvas: CanvasRegistry,
     pub(crate) bridge: Bus,
     pub(crate) hit: HitState,
+    paused: AtomicBool,
+    state_observer: OnceLock<Box<dyn Fn() + Send + Sync>>,
+    config_error: Mutex<Option<String>>,
+    config_unavailable: AtomicBool,
     shutdown: Arc<AtomicBool>,
     workers: Mutex<Vec<JoinHandle<()>>>,
 }
 
 impl Runtime {
     pub(crate) fn new(app: AppHandle, boot: Arc<Bootstrap>) -> Arc<Self> {
+        let initial_error = match &boot.bootstrap_state {
+            BootstrapState::Failed(reason) => Some(reason.clone()),
+            _ => None,
+        };
+        let unavailable = initial_error.is_some();
         Arc::new(Self {
             app,
             boot: RwLock::new(boot),
@@ -43,9 +53,56 @@ impl Runtime {
             canvas: CanvasRegistry::new(),
             bridge: Bus::new(),
             hit: HitState::new(),
+            paused: AtomicBool::new(false),
+            state_observer: OnceLock::new(),
+            config_error: Mutex::new(initial_error),
+            config_unavailable: AtomicBool::new(unavailable),
             shutdown: Arc::new(AtomicBool::new(false)),
             workers: Mutex::new(Vec::new()),
         })
+    }
+
+    pub(crate) fn is_paused(&self) -> bool {
+        self.paused.load(Ordering::Relaxed)
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn set_paused(&self, paused: bool) -> bool {
+        self.paused.swap(paused, Ordering::SeqCst) != paused
+    }
+
+    pub(crate) fn set_state_observer(&self, observer: Box<dyn Fn() + Send + Sync>) {
+        let _ = self.state_observer.set(observer);
+    }
+
+    pub(crate) fn notify_state_changed(&self) {
+        if let Some(observer) = self.state_observer.get() {
+            observer();
+        }
+    }
+
+    /// 更新配置健康状态；成功时同步清掉 unavailable 与错误原因。
+    pub(crate) fn set_config_error(&self, error: Option<String>) {
+        let unavailable = error.is_none();
+        let mut guard = self
+            .config_error
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *guard = error;
+        if unavailable {
+            self.config_unavailable.store(false, Ordering::Relaxed);
+        }
+    }
+
+    pub(crate) fn config_error(&self) -> Option<String> {
+        self.config_error
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    pub(crate) fn config_unavailable(&self) -> bool {
+        self.config_unavailable.load(Ordering::Relaxed)
     }
 
     pub(crate) fn boot(&self) -> Arc<Bootstrap> {
