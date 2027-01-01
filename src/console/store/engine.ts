@@ -10,7 +10,7 @@ import type {
   ResourceSample,
   Unlisten,
 } from "../api/contract";
-import { mergeLogs } from "../lib/logs";
+import { keepLogsAfterSeq, mergeLogs } from "../lib/logs";
 
 const RESOURCE_LIMIT = 60;
 const LOG_LIMIT = 500;
@@ -121,8 +121,9 @@ export async function openFolder(target: OpenFolderTarget, name?: string): Promi
 
 export async function clearLogs(): Promise<void> {
   const resolved = await resolveApi();
+  const cutoff = logs.value.reduce((max, entry) => Math.max(max, entry.seq), 0);
   await resolved.clearLogs();
-  logs.value = [];
+  logs.value = keepLogsAfterSeq(logs.value, cutoff);
 }
 
 export function subscribeDragDrop(handler: (event: DragDropEvent) => void): Promise<Unlisten> {

@@ -2,7 +2,7 @@ import type { ConsoleError, ConsoleErrorCode, LogEntry, MonitorState } from "./c
 
 export interface MockMonitor {
   name: string;
-  id: string;
+  id: string | null;
   number: number;
   primary: boolean;
   friendly: string;

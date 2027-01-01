@@ -47,3 +47,7 @@ export function collectModules(entries: readonly LogEntry[]): string[] {
 export function copyLogText(entries: readonly LogEntry[]): string {
   return entries.map(logRowText).join("\n");
 }
+
+export function keepLogsAfterSeq(entries: readonly LogEntry[], cutoff: number): LogEntry[] {
+  return entries.filter((entry) => entry.seq > cutoff);
+}

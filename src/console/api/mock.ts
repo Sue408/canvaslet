@@ -23,6 +23,7 @@ import {
   pinOf,
   sleep,
   type MockBinding,
+  type MockMonitor,
   type MockSet,
 } from "./mock-helpers";
 
@@ -31,6 +32,9 @@ export function createMockApi(): ConsoleApi {
   const scenario = params.get("scenario");
   const isError = scenario === "error";
   const now = Date.now();
+  const screens: MockMonitor[] = MONITORS.map((monitor) =>
+    scenario === "no-identity" && !monitor.primary ? { ...monitor, id: null } : monitor,
+  );
 
   let revision = 1;
   let paused = params.get("paused") === "1";
@@ -56,11 +60,17 @@ export function createMockApi(): ConsoleApi {
             { target: "*", set: entryOf("storm") },
             { target: "id:DELL-U2415-8J0X123", set: entryOf("graph") },
           ]
-        : [
-            { target: "primary", set: entryOf("epoch") },
-            { target: "id:BOE-0A1F-EDID-002", set: entryOf("storm") },
-            { target: "id:DELL-U2415-8J0X123", set: entryOf("graph") },
-          ];
+        : scenario === "no-identity"
+          ? [
+              { target: "primary", set: entryOf("epoch") },
+              { target: "secondary", set: entryOf("storm") },
+              { target: "id:DELL-U2415-8J0X123", set: entryOf("graph") },
+            ]
+          : [
+              { target: "primary", set: entryOf("epoch") },
+              { target: "id:BOE-0A1F-EDID-002", set: entryOf("storm") },
+              { target: "id:DELL-U2415-8J0X123", set: entryOf("graph") },
+            ];
 
   const stateHandlers = new Set<(snapshot: ConsoleSnapshot) => void>();
   const resourceHandlers = new Set<(sample: ResourceSample) => void>();
@@ -112,10 +122,10 @@ export function createMockApi(): ConsoleApi {
   }
 
   function derive(): { monitors: MonitorState[]; offline: BindingState[]; library: LibrarySet[] } {
-    const hits = MONITORS.map((monitor) => {
-      const index = bindings.findIndex((binding) => matchesTarget(binding.target, monitor));
-      return index;
-    });
+    const hits = screens.map((monitor) =>
+      bindings.findIndex((binding) => matchesTarget(binding.target, monitor)),
+    );
+    const claimedIndexes = new Set(hits.filter((index) => index >= 0));
     const counts = new Map<number, number>();
     for (const index of hits) {
       if (index >= 0) counts.set(index, (counts.get(index) ?? 0) + 1);
@@ -124,8 +134,7 @@ export function createMockApi(): ConsoleApi {
     const offlineEntries = new Set<string>();
     const offline: BindingState[] = [];
     bindings.forEach((binding, index) => {
-      const online = MONITORS.some((monitor) => matchesTarget(binding.target, monitor));
-      if (online) {
+      if (claimedIndexes.has(index)) {
         onlineEntries.add(binding.set);
         return;
       }
@@ -139,7 +148,7 @@ export function createMockApi(): ConsoleApi {
         reason: ready ? null : "entry not found",
       });
     });
-    const monitors: MonitorState[] = MONITORS.map((monitor, position) => {
+    const monitors: MonitorState[] = screens.map((monitor, position) => {
       const index = hits[position];
       if (index < 0) {
         return {
@@ -332,7 +341,7 @@ export function createMockApi(): ConsoleApi {
     async setScreenSet(monitorName, set) {
       await sleep();
       if (isError) throw error("config_invalid", "canvaslet.toml is not valid TOML");
-      const monitor = MONITORS.find((item) => item.name === monitorName);
+      const monitor = screens.find((item) => item.name === monitorName);
       if (!monitor) throw error("screen_not_found", monitorName);
       if (!setExists(set)) throw error("set_no_entry", set);
       const hit = bindings.findIndex((binding) => matchesTarget(binding.target, monitor));
@@ -366,7 +375,7 @@ export function createMockApi(): ConsoleApi {
       if (!Number.isInteger(index) || index < 0 || index >= bindings.length) {
         throw error("binding_out_of_range", String(index));
       }
-      const monitor = MONITORS.find((item) => item.name === monitorName);
+      const monitor = screens.find((item) => item.name === monitorName);
       if (!monitor) throw error("screen_not_found", monitorName);
       if (!monitor.id) throw error("screen_identity_missing", monitorName);
       const target = `id:${monitor.id}`;

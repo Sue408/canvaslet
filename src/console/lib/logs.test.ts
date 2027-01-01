@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LogEntry } from "../api/contract";
-import { collectModules, copyLogText, filterLogs, mergeLogs, type LogFilter } from "./logs";
+import { collectModules, copyLogText, filterLogs, keepLogsAfterSeq, mergeLogs, type LogFilter } from "./logs";
 
 function entry(seq: number, level: LogEntry["level"], module: string, text: string): LogEntry {
   return { seq, time: `10:00:0${seq % 10}.000`, level, module, text };
@@ -80,5 +80,12 @@ describe("log helpers", () => {
       "10:00:02.000 WARN [config] config.reload_rejected reason=bad",
     );
     expect(copyLogText([])).toBe("");
+  });
+
+  it("keeps only logs newer than the clear cutoff", () => {
+    expect(keepLogsAfterSeq([], 0)).toEqual([]);
+    expect(keepLogsAfterSeq(entries, 2).map((item) => item.seq)).toEqual([3, 4, 5]);
+    expect(keepLogsAfterSeq(entries, 5)).toEqual([]);
+    expect(keepLogsAfterSeq([...entries, entry(6, "INFO", "app", "late")], 5).map((item) => item.seq)).toEqual([6]);
   });
 });
