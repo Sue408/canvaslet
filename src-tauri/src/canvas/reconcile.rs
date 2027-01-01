@@ -21,6 +21,17 @@ pub(crate) fn reconcile_canvases(app: &tauri::AppHandle) {
         .emit();
 
     if boot.bindings.is_empty() {
+        let slots = rt.canvas.snapshot();
+        if slots.is_empty() {
+            logging::info("canvas", "canvas.idle")
+                .field("reason", "no bindings")
+                .emit();
+            return;
+        }
+        for slot in slots {
+            destroy_canvas(app, &rt, &slot.label);
+        }
+        rt.canvas.bump();
         logging::info("canvas", "canvas.idle")
             .field("reason", "no bindings")
             .emit();
@@ -163,24 +174,29 @@ pub(crate) fn reconcile_canvases(app: &tauri::AppHandle) {
                     }
                 }
             }
-            CanvasAction::Destroy { label } => {
-                if let Some(window) = app.get_webview_window(&label)
-                    && let Err(err) = window.destroy()
-                {
-                    logging::warn("canvas", "canvas.destroy_failed")
-                        .field("label", &label)
-                        .field("reason", err)
-                        .emit();
-                }
-                rt.canvas.remove(&label);
-                logging::info("canvas", "canvas.destroy")
-                    .field("label", &label)
-                    .emit();
-            }
+            CanvasAction::Destroy { label } => destroy_canvas(app, &rt, &label),
         }
+    }
+    if action_count > 0 {
+        rt.canvas.bump();
     }
     logging::debug("canvas", "canvas.reconciled")
         .field("actions", action_count)
         .field("revision", rt.canvas.revision())
+        .emit();
+}
+
+fn destroy_canvas(app: &tauri::AppHandle, rt: &runtime::Runtime, label: &str) {
+    if let Some(window) = app.get_webview_window(label)
+        && let Err(err) = window.destroy()
+    {
+        logging::warn("canvas", "canvas.destroy_failed")
+            .field("label", label)
+            .field("reason", err)
+            .emit();
+    }
+    rt.canvas.remove(label);
+    logging::info("canvas", "canvas.destroy")
+        .field("label", label)
         .emit();
 }

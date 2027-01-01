@@ -141,3 +141,88 @@ fn valid_main_parses_bindings_and_launcher() {
         Some("notepad.exe")
     );
 }
+
+#[test]
+fn reload_from_applies_valid_config_and_rejects_invalid_without_touching_old() {
+    let initial = "schema_version = 1
+
+[canvas]
+click_through = true
+
+[[canvas.screens]]
+target = \"primary\"
+set = \"sets/hello/index.html\"
+";
+    let (cwd, exe_dir) = setup_with_main("reload", initial);
+    let boot = Bootstrap::discover_with(&cwd, Some(&exe_dir), None, 0);
+    assert!(boot.click_through);
+    assert_eq!(boot.bindings.len(), 1);
+
+    fs::create_dir_all(exe_dir.join("alt").join("sets").join("alt")).expect("建 alt 根");
+    fs::write(
+        exe_dir
+            .join("alt")
+            .join("sets")
+            .join("alt")
+            .join("index.html"),
+        "<html>alt</html>",
+    )
+    .expect("写 alt 入口");
+    let next_text = "schema_version = 1
+
+[canvas]
+click_through = false
+root = \"alt\"
+
+[[canvas.screens]]
+target = \"primary\"
+set = \"sets/alt/index.html\"
+
+[launcher]
+notepad = \"notepad.exe\"
+";
+    let next = boot.reload_from(next_text).expect("合法新配置应可应用");
+    assert!(!next.click_through);
+    assert_eq!(
+        next.service_root,
+        exe_dir.join("alt").canonicalize().unwrap()
+    );
+    assert_eq!(next.bindings.len(), 1);
+    assert!(
+        matches!(&next.bindings[0].entry, Entry::Ready(url) if url.path().contains("sets/alt/index.html"))
+    );
+    assert_eq!(
+        next.launcher.get("notepad").map(String::as_str),
+        Some("notepad.exe")
+    );
+    assert_eq!(next.config_path, boot.config_path);
+
+    let err = boot
+        .reload_from(
+            "[[canvas.screens]
+target =",
+        )
+        .expect_err("坏配置应拒绝");
+    assert!(err.contains("TOML parse error"), "{err}");
+    assert!(boot.click_through, "旧快照保持不变");
+    assert_eq!(boot.service_root, exe_dir.canonicalize().unwrap());
+    assert!(boot.launcher.is_empty());
+    assert!(
+        boot.reload_from(
+            "schema_version = 2
+"
+        )
+        .is_err(),
+        "版本不符应拒绝"
+    );
+    assert!(
+        boot.reload_from(
+            "schema_version = 1
+[log]
+file = \"../x.log\"
+"
+        )
+        .is_err(),
+        "[log].file 校验仍在 reload 生效"
+    );
+}

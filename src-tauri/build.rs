@@ -6,6 +6,9 @@ fn main() {
         "canvaslet_subscribe",
         "canvaslet_unsubscribe",
         "canvaslet_get",
+        "canvaslet_regions",
+        "canvaslet_action",
+        "canvaslet_actions",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(app_manifest))
         .expect("tauri-build 失败");

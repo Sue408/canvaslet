@@ -9,6 +9,9 @@
     "allow-canvaslet-handshake",
     "allow-canvaslet-subscribe",
     "allow-canvaslet-unsubscribe",
-    "allow-canvaslet-get"
+    "allow-canvaslet-get",
+    "allow-canvaslet-regions",
+    "allow-canvaslet-action",
+    "allow-canvaslet-actions"
   ]
 }

@@ -71,7 +71,7 @@ impl CanvasRegistry {
         }
     }
 
-    fn bump(&self) {
+    pub(crate) fn bump(&self) {
         self.revision.fetch_add(1, Ordering::Relaxed);
     }
 

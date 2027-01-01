@@ -173,6 +173,9 @@ pub(crate) const WS_EX_TOOLWINDOW_VALUE: u32 = 0x0000_0080;
 /// WS_EX_APPWINDOW：强制任务栏按钮
 pub(crate) const WS_EX_APPWINDOW_VALUE: u32 = 0x0004_0000;
 
+/// WS_EX_TRANSPARENT：鼠标穿透
+pub(crate) const WS_EX_TRANSPARENT_VALUE: u32 = 0x0000_0020;
+
 /// 当前系统时钟下恢复窗口（取消最小化）。
 pub(crate) fn restore_window(hwnd: HWND) {
     unsafe {

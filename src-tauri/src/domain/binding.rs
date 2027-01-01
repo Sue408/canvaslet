@@ -94,7 +94,7 @@ pub(crate) enum Entry {
 }
 
 /// 绑定表里解析成功的一条
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Binding {
     pub(crate) raw_target: String,
     pub(crate) selector: Selector,

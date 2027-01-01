@@ -1,4 +1,4 @@
-//! 防呆测试（仅测试构建）：命令清单两处同步 + 话题名传输安全。
+//! 防呆测试（仅测试构建）：命令清单 / 能力集同步 + 话题名传输安全。
 
 use std::fs;
 use std::path::Path;
@@ -47,6 +47,30 @@ fn command_manifest_matches_handler() {
 }
 
 #[test]
+fn capability_grants_all_contract_commands() {
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let build_rs = fs::read_to_string(manifest_dir.join("build.rs")).expect("读取 build.rs");
+    let declared = parse_item_list(&build_rs, "commands(&[", true);
+    let capability = fs::read_to_string(manifest_dir.join("capabilities/canvas.json"))
+        .expect("读取 capabilities/canvas.json");
+    let json: serde_json::Value = serde_json::from_str(&capability).expect("合法 JSON");
+    let permissions: Vec<String> = json["permissions"]
+        .as_array()
+        .expect("permissions 数组")
+        .iter()
+        .map(|value| value.as_str().expect("字符串权限").to_string())
+        .collect();
+    for command in &declared {
+        let permission = format!("allow-{}", command.replace('_', "-"));
+        assert!(
+            permissions.contains(&permission),
+            "capabilities/canvas.json 缺少 {permission}（对应命令 {command}）"
+        );
+    }
+    assert_eq!(declared.len(), 7, "契约命令应为 7 个");
+}
+
+#[test]
 fn topic_names_are_transport_safe() {
     for topic in crate::data::TOPICS {
         let name = topic.name;
@@ -61,6 +85,10 @@ fn topic_names_are_transport_safe() {
             "话题名必须是 [a-z0-9-] 字符集：{name}"
         );
     }
-    assert_eq!(crate::data::TOPICS.len(), 1, "PLAN-2 仅 time 话题");
-    assert_eq!(crate::data::TOPICS[0].name, "time");
+    let names: Vec<&str> = crate::data::TOPICS.iter().map(|topic| topic.name).collect();
+    assert_eq!(
+        names,
+        vec!["time", "screen", "media", "audio", "system", "almanac"],
+        "六话题注册表"
+    );
 }

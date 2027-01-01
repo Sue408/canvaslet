@@ -12,15 +12,15 @@ use crate::logging;
 
 const DEFAULT_CONFIG_TEMPLATE: &str = include_str!("../../assets/default-config.toml");
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) enum BootstrapState {
     Found,
     Created,
     Failed(String),
 }
 
-/// 启动时的配置快照（无 watch / 无热重载；PLAN-2 只读）。
-#[derive(Debug)]
+/// 配置快照：启动发现 / 备份回退 / 首启模板 / 运行中重载。
+#[derive(Debug, Clone)]
 pub(crate) struct Bootstrap {
     pub(crate) config_path: Option<PathBuf>,
     pub(crate) service_root: PathBuf,
@@ -231,21 +231,50 @@ impl Bootstrap {
                 parse_binding(&mut boot, entry.target.trim(), entry.set.trim());
             }
         }
-        if let Some(launcher) = config.launcher {
-            for (alias, target) in launcher {
-                let alias = alias.trim().to_string();
-                let target = target.trim().to_string();
-                if alias.is_empty() || target.is_empty() {
-                    logging::warn("config", "config.launcher_skipped")
-                        .field("alias", &alias)
-                        .field("reason", "empty alias or target")
-                        .emit();
-                    continue;
-                }
-                boot.launcher.insert(alias, target);
+        insert_launcher(&mut boot, config.launcher);
+        boot
+    }
+
+    /// 运行中从新配置文本构造快照（不重配日志、不写盘；失败返回原因）。
+    pub(crate) fn reload_from(&self, text: &str) -> Result<Bootstrap, String> {
+        let config = config::parse(text)?;
+        let config_dir = self
+            .config_path
+            .as_deref()
+            .and_then(Path::parent)
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| self.service_root.clone());
+        let requested_root = config
+            .canvas
+            .as_ref()
+            .and_then(|canvas| canvas.root.as_deref());
+        let (service_root, warning) = config::resolve_service_root(&config_dir, requested_root);
+        if let Some(reason) = warning {
+            logging::warn("config", "config.root_fallback")
+                .field("root", requested_root.unwrap_or_default())
+                .field("using", service_root.display().to_string())
+                .field("reason", reason)
+                .emit();
+        }
+        let mut boot = Bootstrap {
+            config_path: self.config_path.clone(),
+            service_root,
+            bootstrap_state: BootstrapState::Found,
+            click_through: config
+                .canvas
+                .as_ref()
+                .map(|canvas| canvas.click_through)
+                .unwrap_or(true),
+            bindings: Vec::new(),
+            launcher: BTreeMap::new(),
+        };
+        if let Some(canvas) = config.canvas {
+            for entry in canvas.screens {
+                parse_binding(&mut boot, entry.target.trim(), entry.set.trim());
             }
         }
-        boot
+        insert_launcher(&mut boot, config.launcher);
+        Ok(boot)
     }
 
     pub(crate) fn state_label(&self) -> &'static str {
@@ -277,6 +306,24 @@ fn to_logging_level(level: LogLevel) -> logging::Level {
         LogLevel::Warn => logging::Level::Warn,
         LogLevel::Info => logging::Level::Info,
         LogLevel::Debug => logging::Level::Debug,
+    }
+}
+
+fn insert_launcher(boot: &mut Bootstrap, launcher: Option<BTreeMap<String, String>>) {
+    let Some(launcher) = launcher else {
+        return;
+    };
+    for (alias, target) in launcher {
+        let alias = alias.trim().to_string();
+        let target = target.trim().to_string();
+        if alias.is_empty() || target.is_empty() {
+            logging::warn("config", "config.launcher_skipped")
+                .field("alias", &alias)
+                .field("reason", "empty alias or target")
+                .emit();
+            continue;
+        }
+        boot.launcher.insert(alias, target);
     }
 }
 

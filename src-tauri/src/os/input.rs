@@ -12,7 +12,6 @@ use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 use super::win32::HWND;
 
 /// 光标当前位置（屏幕坐标）。
-#[allow(dead_code)]
 pub(crate) fn cursor_position() -> Option<(i32, i32)> {
     let mut point = POINT::default();
     if unsafe { GetCursorPos(&mut point) }.is_err() {
@@ -22,7 +21,6 @@ pub(crate) fn cursor_position() -> Option<(i32, i32)> {
 }
 
 /// 任意鼠标键当前是否按下（拖拽保护用；GetAsyncKeyState 高位 = 当前按下）。
-#[allow(dead_code)]
 pub(crate) fn any_mouse_button_down() -> bool {
     [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2]
         .iter()
@@ -30,7 +28,6 @@ pub(crate) fn any_mouse_button_down() -> bool {
 }
 
 /// 屏幕坐标 → 指定窗口客户区坐标。
-#[allow(dead_code)]
 pub(crate) fn screen_to_client(hwnd: HWND, point: (i32, i32)) -> Option<(i32, i32)> {
     let mut client = POINT {
         x: point.0,

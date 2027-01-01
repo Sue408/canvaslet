@@ -96,6 +96,11 @@ impl Bus {
         lock(&self.inner).latest.insert(topic, sample.clone());
     }
 
+    /// sticky 缓存里的最新样本（OnChange 对账用）。
+    pub(crate) fn latest_of(&self, topic: &'static str) -> Option<serde_json::Value> {
+        lock(&self.inner).latest.get(topic).cloned()
+    }
+
     /// 某话题当前订阅者 labels（推送 worker 用；空 = 不采样不推送）。
     pub(crate) fn subscribers_of(&self, topic: &'static str) -> Vec<String> {
         let inner = lock(&self.inner);

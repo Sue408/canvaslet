@@ -1,5 +1,6 @@
 //! Canvaslet 引擎入口（组合根）：启动引导 + Tauri 装配 + 协议 / 命令注册。
 
+mod actions;
 mod asset_server;
 mod bridge;
 mod canvas;
@@ -32,18 +33,24 @@ pub fn run() {
 
     let boot = Arc::new(Bootstrap::discover(local_offset));
 
-    let service_root = Arc::new(boot.service_root.clone());
+    let fallback_root = boot.service_root.clone();
     let built = tauri::Builder::default()
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Destroyed = event
                 && window.label().starts_with("canvas-")
                 && let Some(rt) = runtime::get()
             {
-                let cleaned = rt.bridge.release(window.label());
+                let label = window.label();
+                let cleaned = rt.bridge.release(label);
                 if cleaned > 0 {
                     logging::info("bridge", "topic.release")
-                        .field("canvas", window.label())
+                        .field("canvas", label)
                         .field("cleaned", cleaned)
+                        .emit();
+                }
+                if rt.hit.clear(label) {
+                    logging::info("desktop.hit", "hit.release")
+                        .field("canvas", label)
                         .emit();
                 }
             }
@@ -51,7 +58,10 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol(
             asset_server::ASSET_SCHEME,
             move |_ctx, request, responder| {
-                asset_server::serve(service_root.clone(), request.uri().clone(), responder);
+                let root = runtime::get()
+                    .map(|rt| rt.boot().service_root.clone())
+                    .unwrap_or_else(|| fallback_root.clone());
+                asset_server::serve(Arc::new(root), request.uri().clone(), responder);
             },
         )
         .register_uri_scheme_protocol(engine_pages::SCHEME, |_ctx, request| {
@@ -62,6 +72,9 @@ pub fn run() {
             bridge::canvaslet_subscribe,
             bridge::canvaslet_unsubscribe,
             bridge::canvaslet_get,
+            bridge::canvaslet_regions,
+            bridge::canvaslet_action,
+            bridge::canvaslet_actions,
         ])
         .setup(move |app| {
             let rt = Runtime::new(app.handle().clone(), boot.clone());
@@ -82,8 +95,28 @@ pub fn run() {
                         .emit();
                 }
             }
+            let hit_labels_rt = rt.clone();
+            let hit_regions_rt = rt.clone();
+            let hit_mode_rt = rt.clone();
+            match desktop::hit::start_hit_arbiter_worker(
+                app.handle().clone(),
+                move || hit_labels_rt.canvas.labels(),
+                move |label| hit_regions_rt.hit.regions_of(label),
+                move || hit_mode_rt.boot().click_through,
+                rt.shutdown_flag(),
+            ) {
+                Ok(handle) => rt.register_worker(handle),
+                Err(err) => {
+                    logging::error("desktop.hit", "hit.worker_failed")
+                        .field("reason", logging::io_error(&err))
+                        .emit();
+                }
+            }
             bridge::start_push_worker(rt.clone());
+            bridge::start_stream_workers(rt.clone());
             canvas::reconcile_canvases(app.handle());
+            runtime::start_config_watch(rt.clone());
+            runtime::start_entry_watch(rt.clone());
             Ok(())
         })
         .build(tauri::generate_context!());
